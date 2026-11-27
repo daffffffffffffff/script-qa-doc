@@ -3,20 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>需求文档 · 提问与回答</title>
+  <title>需求文档 · 批注评论</title>
   <style>
     :root {
       --bg: #ffffff;
-      --text: #111111;
-      --muted: #666666;
-      --subtle: #999999;
-      --border: #e8e8e8;
-      --hover-bg: #fafafa;
-      --card-bg: #f8f9fa;
-      --accent: #111111;
-      --accent-soft: #f1f3f5;
-      --pending: #d97706;
-      --done: #15803d;
+      --rail-bg: #f7f8fa;
+      --text: #1f2329;
+      --muted: #646a73;
+      --subtle: #8f959e;
+      --border: #dee0e3;
+      --border-light: #eff0f1;
+      --hl-bg: rgba(255, 214, 102, 0.36);
+      --hl-active: rgba(255, 197, 61, 0.72);
+      --asker: #2563eb;
+      --asker-bg: #eff6ff;
+      --answerer: #059669;
+      --answerer-bg: #ecfdf5;
       --danger: #dc2626;
       --radius: 8px;
     }
@@ -36,17 +38,18 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    .toolbar {
+    /* 顶部栏 */
+    .topbar {
       position: sticky;
       top: 0;
-      z-index: 20;
+      z-index: 30;
       background: rgba(255, 255, 255, 0.94);
       backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--border);
+      border-bottom: 1px solid var(--border-light);
     }
 
-    .toolbar-inner {
-      max-width: 780px;
+    .topbar-inner {
+      max-width: 1120px;
       margin: 0 auto;
       padding: 10px 24px;
       display: flex;
@@ -56,21 +59,22 @@
       flex-wrap: wrap;
     }
 
-    .toolbar-left {
+    .topbar-left {
       display: flex;
       align-items: center;
       gap: 12px;
+      flex-wrap: wrap;
     }
 
-    .mode-switch {
+    .role-switch {
       display: inline-flex;
-      background: var(--accent-soft);
+      background: #f2f3f5;
       padding: 3px;
       border-radius: 7px;
       gap: 2px;
     }
 
-    .mode-btn {
+    .role-btn {
       border: none;
       background: transparent;
       color: var(--muted);
@@ -79,21 +83,34 @@
       padding: 5px 12px;
       border-radius: 5px;
       cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       transition: all 0.15s ease;
     }
 
-    .mode-btn.active {
+    .role-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .role-dot.asker { background: var(--asker); }
+    .role-dot.answerer { background: var(--answerer); }
+
+    .role-btn.active {
       background: #ffffff;
       color: var(--text);
       box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
     }
 
-    .stats {
-      font-size: 13px;
-      color: var(--muted);
+    .hint {
+      font-size: 12px;
+      color: var(--subtle);
     }
 
-    .toolbar-right {
+    .topbar-right {
       display: flex;
       align-items: center;
       gap: 8px;
@@ -113,251 +130,456 @@
     }
 
     .btn:hover {
-      background: var(--hover-bg);
-      border-color: #d4d4d4;
+      background: #f5f6f7;
     }
 
     .btn-primary {
-      background: var(--accent);
+      background: var(--asker);
+      border-color: var(--asker);
       color: #ffffff;
-      border-color: var(--accent);
     }
 
     .btn-primary:hover {
-      background: #2b2b2b;
-      border-color: #2b2b2b;
+      background: #1d4ed8;
+      border-color: #1d4ed8;
     }
 
-    .doc {
-      max-width: 780px;
+    .btn-primary.role-answerer {
+      background: var(--answerer);
+      border-color: var(--answerer);
+    }
+
+    .btn-primary.role-answerer:hover {
+      background: #047857;
+      border-color: #047857;
+    }
+
+    .btn-sm {
+      font-size: 12px;
+      padding: 4px 10px;
+    }
+
+    /* 主体两栏：左文档，右飞书式评论栏 */
+    .workspace {
+      max-width: 1120px;
       margin: 0 auto;
-      padding: 36px 24px 96px;
+      display: flex;
+      align-items: flex-start;
+      gap: 32px;
+      padding: 32px 24px 96px;
+    }
+
+    .doc-col {
+      flex: 1;
+      min-width: 0;
+      max-width: 700px;
     }
 
     .section {
-      margin-bottom: 28px;
+      margin-bottom: 26px;
     }
 
     .section-title {
       font-size: 16px;
       font-weight: 700;
       margin: 0 0 6px;
-      color: var(--text);
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
+      color: #111111;
     }
 
     .block {
       position: relative;
-      padding: 6px 10px;
-      margin: 0 -10px 10px;
-      border-radius: var(--radius);
+      padding: 5px 34px 5px 8px;
+      margin: 0 -8px 8px;
+      border-radius: 6px;
       transition: background 0.15s ease;
     }
 
     .block:hover {
-      background: var(--hover-bg);
+      background: #fafafa;
     }
 
-    .block-row {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 12px;
+    .block.block-active {
+      background: #fffbeb;
     }
 
     .block-text {
       margin: 0;
-      flex: 1;
       white-space: pre-wrap;
       word-break: break-word;
+      user-select: text;
     }
 
-    .ask-trigger {
-      flex-shrink: 0;
-      opacity: 0;
-      border: 1px solid var(--border);
-      background: #ffffff;
-      color: var(--muted);
-      font-size: 12px;
-      padding: 2px 9px;
-      border-radius: 999px;
+    .block-comment-btn {
+      position: absolute;
+      top: 6px;
+      right: 6px;
+      width: 24px;
+      height: 24px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--subtle);
+      border-radius: 5px;
       cursor: pointer;
-      margin-top: 2px;
-      transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 13px;
+      opacity: 0;
+      transition: all 0.15s ease;
     }
 
-    .block:hover .ask-trigger,
-    .block:focus-within .ask-trigger,
-    .ask-trigger.always-show {
+    .block:hover .block-comment-btn,
+    .block-comment-btn.has-comments {
       opacity: 1;
     }
 
-    .ask-trigger:hover {
+    .block-comment-btn:hover {
+      background: #ffffff;
+      border-color: var(--border);
       color: var(--text);
-      border-color: #bdbdbd;
     }
 
-    .qa-list {
-      margin-top: 8px;
-      padding-left: 14px;
-      border-left: 2px solid #e2e2e2;
+    /* 划词高亮 */
+    mark.hl {
+      background: var(--hl-bg);
+      color: inherit;
+      padding: 1px 0;
+      border-bottom: 2px solid rgba(245, 158, 11, 0.45);
+      border-radius: 2px;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    mark.hl:hover {
+      background: rgba(255, 204, 77, 0.55);
+    }
+
+    mark.hl.active {
+      background: var(--hl-active);
+      border-bottom-color: #d97706;
+    }
+
+    /* 划词浮动按钮（飞书样式） */
+    .selection-popover {
+      position: fixed;
+      z-index: 40;
+      display: none;
+      background: #1f2329;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+      cursor: pointer;
+      user-select: none;
+      transform: translate(-50%, -100%);
+      white-space: nowrap;
+    }
+
+    .selection-popover:hover {
+      background: #374151;
+    }
+
+    .selection-popover::after {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 100%;
+      transform: translateX(-50%);
+      border: 5px solid transparent;
+      border-top-color: #1f2329;
+    }
+
+    /* 右侧评论栏 */
+    .comment-rail {
+      width: 340px;
+      flex-shrink: 0;
+      position: sticky;
+      top: 68px;
+      max-height: calc(100vh - 88px);
+      overflow-y: auto;
+      padding: 2px 2px 24px;
+    }
+
+    .rail-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      padding: 0 2px;
+    }
+
+    .rail-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .rail-filter {
+      border: none;
+      background: transparent;
+      font-size: 12px;
+      color: var(--subtle);
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .rail-filter:hover {
+      background: #f2f3f5;
+      color: var(--text);
+    }
+
+    .rail-empty {
+      border: 1px dashed var(--border);
+      border-radius: var(--radius);
+      padding: 24px 16px;
+      text-align: center;
+      font-size: 13px;
+      color: var(--subtle);
+      line-height: 1.7;
+    }
+
+    .card-list {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    /* 飞书风格评论卡片 */
+    .comment-card {
+      background: #ffffff;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      transition: all 0.15s ease;
+      cursor: pointer;
+    }
+
+    .comment-card:hover {
+      border-color: #c9cdd4;
+      box-shadow: 0 3px 10px rgba(0, 0, 0, 0.06);
+    }
+
+    .comment-card.active {
+      border-color: var(--asker);
+      box-shadow: 0 4px 16px rgba(37, 99, 235, 0.12);
+    }
+
+    .comment-card.resolved {
+      opacity: 0.65;
+      background: #fafafa;
+    }
+
+    .card-top {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .card-quote {
+      font-size: 12px;
+      color: var(--muted);
+      border-left: 2px solid #f59e0b;
+      padding-left: 8px;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      flex: 1;
+    }
+
+    .card-ops {
+      display: flex;
+      align-items: center;
+      gap: 2px;
+      flex-shrink: 0;
+    }
+
+    .op-btn {
+      border: none;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 12px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+
+    .op-btn:hover {
+      background: #f2f3f5;
+      color: var(--text);
+    }
+
+    .op-btn.resolve:hover {
+      color: var(--answerer);
+      background: var(--answerer-bg);
+    }
+
+    .op-btn.danger:hover {
+      color: var(--danger);
+      background: #fef2f2;
+    }
+
+    /* 消息楼层：无头像，纯色条+色标区分发言人 */
+    .msg-list {
       display: flex;
       flex-direction: column;
       gap: 8px;
     }
 
-    .qa-item {
-      background: var(--card-bg);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 10px 12px;
-    }
-
-    .qa-header {
-      display: flex;
-      align-items: flex-start;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .qa-q {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--text);
-      line-height: 1.55;
-      flex: 1;
-      white-space: pre-wrap;
-    }
-
-    .qa-badge {
-      display: inline-block;
-      font-size: 11px;
-      font-weight: 600;
-      padding: 1px 6px;
-      border-radius: 4px;
-      margin-right: 6px;
-      vertical-align: 1px;
-    }
-
-    .qa-badge.pending {
-      background: #fef3c7;
-      color: var(--pending);
-    }
-
-    .qa-badge.done {
-      background: #dcfce7;
-      color: var(--done);
-    }
-
-    .qa-actions {
-      display: flex;
-      gap: 6px;
-      flex-shrink: 0;
-    }
-
-    .icon-btn {
-      border: none;
-      background: transparent;
-      color: var(--subtle);
-      font-size: 12px;
-      cursor: pointer;
-      padding: 2px 4px;
-      border-radius: 4px;
-    }
-
-    .icon-btn:hover {
-      color: var(--text);
-      background: rgba(0, 0, 0, 0.05);
-    }
-
-    .icon-btn.danger:hover {
-      color: var(--danger);
-    }
-
-    .qa-answer-box {
-      margin-top: 8px;
-    }
-
-    .qa-textarea {
-      width: 100%;
-      min-height: 60px;
-      resize: vertical;
-      border: 1px solid #dcdcdc;
+    .msg-item {
+      padding: 6px 10px;
       border-radius: 6px;
-      padding: 8px 10px;
-      font-family: inherit;
-      font-size: 14px;
-      line-height: 1.6;
-      color: var(--text);
-      background: #ffffff;
-      outline: none;
-      transition: border-color 0.15s ease;
+      border-left: 3px solid transparent;
+      position: relative;
     }
 
-    .qa-textarea:focus {
-      border-color: var(--accent);
+    .msg-item.asker {
+      background: var(--asker-bg);
+      border-left-color: var(--asker);
     }
 
-    .qa-answer-readonly {
-      margin-top: 6px;
-      font-size: 14px;
-      color: #222222;
-      background: #ffffff;
-      border: 1px solid #ececec;
-      border-radius: 6px;
-      padding: 8px 10px;
-      white-space: pre-wrap;
+    .msg-item.answerer {
+      background: var(--answerer-bg);
+      border-left-color: var(--answerer);
     }
 
-    .qa-answer-empty {
-      margin-top: 6px;
-      font-size: 13px;
-      color: var(--subtle);
-    }
-
-    .composer {
-      margin-top: 8px;
-      padding: 10px 12px;
-      background: #ffffff;
-      border: 1px solid #d4d4d4;
-      border-radius: var(--radius);
-    }
-
-    .composer-footer {
-      margin-top: 8px;
-      display: flex;
-      justify-content: flex-end;
-      gap: 8px;
-    }
-
-    .general-section {
-      margin-top: 36px;
-      padding-top: 20px;
-      border-top: 1px dashed var(--border);
-    }
-
-    .general-header {
+    .msg-meta {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      margin-bottom: 10px;
+      gap: 8px;
+      margin-bottom: 2px;
     }
 
-    .general-title {
-      font-size: 14px;
+    .msg-role {
+      font-size: 12px;
       font-weight: 600;
+    }
+
+    .msg-item.asker .msg-role { color: var(--asker); }
+    .msg-item.answerer .msg-role { color: var(--answerer); }
+
+    .msg-right {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .msg-time {
+      font-size: 11px;
+      color: var(--subtle);
+    }
+
+    .msg-del {
+      border: none;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 11px;
+      cursor: pointer;
+      padding: 0 3px;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    .msg-item:hover .msg-del {
+      opacity: 1;
+    }
+
+    .msg-del:hover {
+      color: var(--danger);
+    }
+
+    .msg-body {
+      font-size: 14px;
+      line-height: 1.55;
+      color: var(--text);
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* 回复框 */
+    .reply-box {
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-light);
+    }
+
+    .reply-input {
+      width: 100%;
+      min-height: 36px;
+      max-height: 140px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 7px 9px;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      color: var(--text);
+      background: #ffffff;
+      outline: none;
+    }
+
+    .reply-input:focus {
+      border-color: var(--asker);
+    }
+
+    .reply-input.role-answerer:focus {
+      border-color: var(--answerer);
+    }
+
+    .reply-actions {
+      margin-top: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .reply-who {
+      font-size: 11px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
       color: var(--muted);
     }
 
+    .reply-btns {
+      display: flex;
+      gap: 6px;
+    }
+
+    .reply-trigger {
+      margin-top: 8px;
+      width: 100%;
+      text-align: left;
+      border: 1px solid var(--border-light);
+      background: #f9fafb;
+      color: var(--subtle);
+      font-size: 12px;
+      padding: 6px 9px;
+      border-radius: 6px;
+      cursor: text;
+    }
+
+    .reply-trigger:hover {
+      border-color: var(--border);
+      background: #ffffff;
+    }
+
+    /* Toast */
     .toast {
       position: fixed;
       bottom: 24px;
       left: 50%;
       transform: translateX(-50%) translateY(16px);
-      background: #111111;
+      background: #1f2329;
       color: #ffffff;
       font-size: 13px;
       padding: 8px 16px;
@@ -365,7 +587,7 @@
       opacity: 0;
       pointer-events: none;
       transition: all 0.2s ease;
-      z-index: 50;
+      z-index: 60;
       white-space: nowrap;
     }
 
@@ -374,24 +596,38 @@
       transform: translateX(-50%) translateY(0);
     }
 
-    @media (max-width: 640px) {
-      .toolbar-inner {
-        padding: 10px 16px;
+    @media (max-width: 860px) {
+      .workspace {
+        flex-direction: column;
+        padding: 20px 16px 80px;
+        gap: 24px;
       }
-      .doc {
-        padding: 24px 16px 80px;
+      .doc-col {
+        max-width: 100%;
+        width: 100%;
       }
-      .ask-trigger {
+      .comment-rail {
+        width: 100%;
+        position: static;
+        max-height: none;
+        border-top: 1px solid var(--border-light);
+        padding-top: 16px;
+      }
+      .block-comment-btn {
         opacity: 1;
+      }
+      .hint {
+        display: none;
       }
     }
   </style>
 </head>
 <body>
   <div id="app"></div>
+  <div id="sel-popover" class="selection-popover">💬 评论</div>
   <div id="toast" class="toast"></div>
 
-  <script id="embedded-state" type="application/json">{"mode":"ask","exportedAt":0,"questions":[]}</script>
+  <script id="embedded-state" type="application/json">{"role":"asker","exportedAt":0,"threads":[]}</script>
 
   <script>
     const DOC_SECTIONS = [
@@ -463,16 +699,32 @@
       }
     ];
 
-    const STORAGE_KEY = 'script_doc_qa_v1';
-    let state = { mode: 'ask', exportedAt: 0, questions: [] };
-    let activeComposerBlockId = null;
-    let editingQuestionId = null;
+    const ROLE_LABEL = {
+      asker: '提问方',
+      answerer: '回答方'
+    };
 
-    function uid() {
-      return 'q_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    const STORAGE_KEY = 'script_doc_feishu_comments_v2';
+    let state = { role: 'asker', exportedAt: 0, threads: [] };
+    let activeThreadId = null;
+    let draft = null; // { blockId, start, end, quote }
+    let showResolved = false;
+    let pendingSelection = null;
+
+    function uid(prefix) {
+      return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
     }
 
-    function encodeStateToHash(obj) {
+    function nowTime() {
+      const d = new Date();
+      const mm = String(d.getMonth() + 1).padStart(2, '0');
+      const dd = String(d.getDate()).padStart(2, '0');
+      const hh = String(d.getHours()).padStart(2, '0');
+      const mi = String(d.getMinutes()).padStart(2, '0');
+      return `${mm}-${dd} ${hh}:${mi}`;
+    }
+
+    function encodeState(obj) {
       const json = JSON.stringify(obj);
       const bytes = new TextEncoder().encode(json);
       let bin = '';
@@ -480,7 +732,7 @@
       return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     }
 
-    function decodeStateFromHash(str) {
+    function decodeState(str) {
       const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
@@ -492,14 +744,14 @@
       const hash = window.location.hash || '';
       if (hash.startsWith('#s=')) {
         try {
-          const parsed = decodeStateFromHash(hash.slice(3));
-          if (parsed && Array.isArray(parsed.questions)) {
+          const parsed = decodeState(hash.slice(3));
+          if (parsed && Array.isArray(parsed.threads)) {
             return parsed;
           }
         } catch (e) {}
       }
 
-      let embedded = { mode: 'ask', exportedAt: 0, questions: [] };
+      let embedded = { role: 'asker', exportedAt: 0, threads: [] };
       try {
         const el = document.getElementById('embedded-state');
         if (el && el.textContent.trim()) {
@@ -513,10 +765,8 @@
         if (raw) local = JSON.parse(raw);
       } catch (e) {}
 
-      if (local && Array.isArray(local.questions)) {
-        const localTime = local.updatedAt || 0;
-        const embeddedTime = embedded.exportedAt || 0;
-        if (embeddedTime > localTime) {
+      if (local && Array.isArray(local.threads)) {
+        if ((embedded.exportedAt || 0) > (local.updatedAt || 0)) {
           return embedded;
         }
         return local;
@@ -575,328 +825,522 @@
         .replace(/"/g, '&quot;');
     }
 
-    function getBlockLabel(blockId) {
-      if (blockId === 'general') return '整体补充问题';
-      for (const sec of DOC_SECTIONS) {
-        for (const blk of sec.blocks) {
-          if (blk.id === blockId) {
-            const snippet = blk.text.replace(/\n/g, ' ').slice(0, 20);
-            return `${sec.title}（${snippet}${blk.text.length > 20 ? '…' : ''}）`;
-          }
-        }
-      }
-      return '其他';
-    }
-
-    function getQuestionIndexMap() {
+    function getBlockOrderMap() {
       const map = {};
-      let idx = 1;
-      const order = [];
-      DOC_SECTIONS.forEach((s) => s.blocks.forEach((b) => order.push(b.id)));
-      order.push('general');
-      order.forEach((bid) => {
-        state.questions
-          .filter((q) => q.blockId === bid)
-          .forEach((q) => {
-            map[q.id] = idx++;
-          });
-      });
+      let i = 0;
+      DOC_SECTIONS.forEach((s) => s.blocks.forEach((b) => (map[b.id] = i++)));
       return map;
     }
 
-    function renderQaList(blockId, indexMap) {
-      const list = state.questions.filter((q) => q.blockId === blockId);
-      const hasComposer = state.mode === 'ask' && activeComposerBlockId === blockId;
-      if (list.length === 0 && !hasComposer) return '';
-
-      let html = '<div class="qa-list">';
-
-      list.forEach((q) => {
-        const num = indexMap[q.id] || '';
-        const answered = Boolean(q.answer && q.answer.trim());
-        const isEditing = state.mode === 'ask' && editingQuestionId === q.id;
-
-        html += `<div class="qa-item" data-qid="${q.id}">`;
-
-        if (isEditing) {
-          html += `
-            <textarea class="qa-textarea" id="edit-input-${q.id}" placeholder="修改问题...">${escapeHtml(q.question)}</textarea>
-            <div class="composer-footer">
-              <button class="btn" onclick="cancelEdit()">取消</button>
-              <button class="btn btn-primary" onclick="saveEdit('${q.id}')">保存</button>
-            </div>
-          `;
-        } else {
-          html += `
-            <div class="qa-header">
-              <div class="qa-q">
-                <span class="qa-badge ${answered ? 'done' : 'pending'}">Q${num} ${answered ? '已答' : '待答'}</span>${escapeHtml(q.question)}
-              </div>
-              ${
-                state.mode === 'ask'
-                  ? `<div class="qa-actions">
-                      <button class="icon-btn" onclick="startEdit('${q.id}')">编辑</button>
-                      <button class="icon-btn danger" onclick="deleteQuestion('${q.id}')">删除</button>
-                    </div>`
-                  : ''
-              }
-            </div>
-          `;
-
-          if (state.mode === 'answer') {
-            html += `
-              <div class="qa-answer-box">
-                <textarea
-                  class="qa-textarea"
-                  placeholder="在这里输入你的回答..."
-                  oninput="updateAnswer('${q.id}', this.value)"
-                >${escapeHtml(q.answer || '')}</textarea>
-              </div>
-            `;
-          } else {
-            if (answered) {
-              html += `<div class="qa-answer-readonly">答：${escapeHtml(q.answer)}</div>`;
-            } else {
-              html += `<div class="qa-answer-empty">等待对方回答</div>`;
-            }
+    function getBlockMeta(blockId) {
+      for (const sec of DOC_SECTIONS) {
+        for (const blk of sec.blocks) {
+          if (blk.id === blockId) {
+            return { sectionTitle: sec.title, block: blk };
           }
         }
-
-        html += '</div>';
-      });
-
-      if (hasComposer) {
-        html += `
-          <div class="composer">
-            <textarea class="qa-textarea" id="composer-input" placeholder="输入你想针对这段提的问题..."></textarea>
-            <div class="composer-footer">
-              <button class="btn" onclick="closeComposer()">取消</button>
-              <button class="btn btn-primary" onclick="submitQuestion('${blockId}')">添加问题</button>
-            </div>
-          </div>
-        `;
       }
-
-      html += '</div>';
-      return html;
+      return { sectionTitle: '', block: null };
     }
 
-    function render() {
-      const indexMap = getQuestionIndexMap();
-      const total = state.questions.length;
-      const answeredCount = state.questions.filter((q) => q.answer && q.answer.trim()).length;
-      const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+    function renderHighlightedText(block) {
+      const text = block.text;
+      const highlights = state.threads
+        .filter((t) => t.blockId === block.id && (!t.resolved || showResolved) && typeof t.start === 'number' && typeof t.end === 'number' && t.end > t.start)
+        .map((t) => ({ id: t.id, start: Math.max(0, t.start), end: Math.min(text.length, t.end) }));
 
-      const linkLabel = state.mode === 'ask' ? '复制链接发给对方回答' : '复制已回答链接发回';
-      const exportLabel = state.mode === 'ask' ? '导出文件' : '导出已回答文件';
+      if (draft && draft.blockId === block.id && typeof draft.start === 'number' && typeof draft.end === 'number' && draft.end > draft.start) {
+        highlights.push({ id: '__draft__', start: Math.max(0, draft.start), end: Math.min(text.length, draft.end) });
+      }
 
-      let html = `
-        <header class="toolbar">
-          <div class="toolbar-inner">
-            <div class="toolbar-left">
-              <div class="mode-switch">
-                <button class="mode-btn ${state.mode === 'ask' ? 'active' : ''}" onclick="setMode('ask')">提问模式</button>
-                <button class="mode-btn ${state.mode === 'answer' ? 'active' : ''}" onclick="setMode('answer')">回答模式</button>
-              </div>
-              <span class="stats">共 ${total} 题 · 已答 ${answeredCount}/${total}</span>
+      if (highlights.length === 0) {
+        return escapeHtml(text);
+      }
+
+      const points = new Set([0, text.length]);
+      highlights.forEach((h) => {
+        points.add(h.start);
+        points.add(h.end);
+      });
+      const sorted = Array.from(points).sort((a, b) => a - b);
+
+      let out = '';
+      for (let i = 0; i < sorted.length - 1; i++) {
+        const s = sorted[i];
+        const e = sorted[i + 1];
+        const seg = text.slice(s, e);
+        const covering = highlights.filter((h) => h.start <= s && h.end >= e);
+        if (covering.length === 0) {
+          out += escapeHtml(seg);
+        } else {
+          const isActive = covering.some((h) => h.id === activeThreadId || h.id === '__draft__');
+          const primaryId = (covering.find((h) => h.id === activeThreadId) || covering[covering.length - 1]).id;
+          out += `<mark class="hl ${isActive ? 'active' : ''}" data-tid="${primaryId}" onclick="selectThread('${primaryId}', event)">${escapeHtml(seg)}</mark>`;
+        }
+      }
+      return out;
+    }
+
+    function getSortedVisibleThreads() {
+      const orderMap = getBlockOrderMap();
+      return state.threads
+        .filter((t) => showResolved || !t.resolved)
+        .sort((a, b) => {
+          const oa = orderMap[a.blockId] ?? 999;
+          const ob = orderMap[b.blockId] ?? 999;
+          if (oa !== ob) return oa - ob;
+          const sa = typeof a.start === 'number' ? a.start : 99999;
+          const sb = typeof b.start === 'number' ? b.start : 99999;
+          return sa - sb;
+        });
+    }
+
+    function renderDraftCard() {
+      if (!draft) return '';
+      const meta = getBlockMeta(draft.blockId);
+      const quoteText = draft.quote || `${meta.sectionTitle} · 整段评论`;
+      const isAns = state.role === 'answerer';
+      return `
+        <div class="comment-card active" id="draft-card" onclick="event.stopPropagation()">
+          <div class="card-top">
+            <div class="card-quote">${escapeHtml(quoteText)}</div>
+          </div>
+          <textarea
+            id="draft-input"
+            class="reply-input ${isAns ? 'role-answerer' : ''}"
+            placeholder="输入评论或问题… (Enter 发送，Shift+Enter 换行)"
+            onkeydown="handleDraftKey(event)"
+          ></textarea>
+          <div class="reply-actions">
+            <span class="reply-who"><span class="role-dot ${state.role}"></span>以 ${ROLE_LABEL[state.role]} 发言</span>
+            <div class="reply-btns">
+              <button class="btn btn-sm" onclick="cancelDraft()">取消</button>
+              <button class="btn btn-sm btn-primary ${isAns ? 'role-answerer' : ''}" onclick="submitDraft()">发送</button>
             </div>
-            <div class="toolbar-right">
-              <button class="btn" onclick="copyTextSummary()">复制问答文本</button>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderThreadCard(t) {
+      const isActive = activeThreadId === t.id;
+      const isAns = state.role === 'answerer';
+      const meta = getBlockMeta(t.blockId);
+      const quoteText = t.quote || `${meta.sectionTitle} · 整段评论`;
+
+      const msgsHtml = t.messages
+        .map(
+          (m) => `
+          <div class="msg-item ${m.role}">
+            <div class="msg-meta">
+              <span class="msg-role">${ROLE_LABEL[m.role] || m.role}</span>
+              <div class="msg-right">
+                <span class="msg-time">${escapeHtml(m.time || '')}</span>
+                <button class="msg-del" title="删除这条发言" onclick="deleteMessage('${t.id}', '${m.id}', event)">删除</button>
+              </div>
+            </div>
+            <div class="msg-body">${escapeHtml(m.text)}</div>
+          </div>
+        `
+        )
+        .join('');
+
+      const replyHtml = isActive
+        ? `
+          <div class="reply-box" onclick="event.stopPropagation()">
+            <textarea
+              id="reply-input-${t.id}"
+              class="reply-input ${isAns ? 'role-answerer' : ''}"
+              placeholder="回复… (Enter 发送，Shift+Enter 换行)"
+              onkeydown="handleReplyKey(event, '${t.id}')"
+            ></textarea>
+            <div class="reply-actions">
+              <span class="reply-who"><span class="role-dot ${state.role}"></span>以 ${ROLE_LABEL[state.role]} 回复</span>
+              <div class="reply-btns">
+                <button class="btn btn-sm btn-primary ${isAns ? 'role-answerer' : ''}" onclick="submitReply('${t.id}')">回复</button>
+              </div>
+            </div>
+          </div>
+        `
+        : `<button class="reply-trigger" onclick="selectThread('${t.id}', event, true)">回复…</button>`;
+
+      return `
+        <div class="comment-card ${isActive ? 'active' : ''} ${t.resolved ? 'resolved' : ''}" id="card-${t.id}" onclick="selectThread('${t.id}', event, false)">
+          <div class="card-top">
+            <div class="card-quote">${escapeHtml(quoteText)}</div>
+            <div class="card-ops">
+              <button class="op-btn resolve" title="${t.resolved ? '重新打开' : '标记已解决'}" onclick="toggleResolve('${t.id}', event)">${t.resolved ? '重开' : '✓ 解决'}</button>
+              <button class="op-btn danger" title="删除整条评论" onclick="deleteThread('${t.id}', event)">删</button>
+            </div>
+          </div>
+          <div class="msg-list">${msgsHtml}</div>
+          ${replyHtml}
+        </div>
+      `;
+    }
+
+    function render(focusTarget) {
+      const openCount = state.threads.filter((t) => !t.resolved).length;
+      const resolvedCount = state.threads.length - openCount;
+      const visibleThreads = getSortedVisibleThreads();
+      const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+      const isAns = state.role === 'answerer';
+
+      const shareBtnLabel = state.role === 'asker' ? '复制链接发给对方回答' : '复制链接发回给提问方';
+
+      const docHtml = DOC_SECTIONS.map((sec) => {
+        const blocksHtml = sec.blocks
+          .map((blk) => {
+            const count = state.threads.filter((t) => t.blockId === blk.id && !t.resolved).length;
+            const activeBlock =
+              (activeThreadId && state.threads.some((t) => t.id === activeThreadId && t.blockId === blk.id)) ||
+              (draft && draft.blockId === blk.id);
+            return `
+              <div class="block ${activeBlock ? 'block-active' : ''}" id="block-${blk.id}" data-block-id="${blk.id}">
+                <p class="block-text" data-block-id="${blk.id}">${renderHighlightedText(blk)}</p>
+                <button
+                  class="block-comment-btn ${count > 0 ? 'has-comments' : ''}"
+                  title="对这一段添加评论"
+                  onclick="startBlockComment('${blk.id}', event)"
+                >${count > 0 ? count : '💬'}</button>
+              </div>
+            `;
+          })
+          .join('');
+        return `<section class="section"><h2 class="section-title">${escapeHtml(sec.title)}</h2>${blocksHtml}</section>`;
+      }).join('');
+
+      const cardsHtml =
+        renderDraftCard() +
+        (visibleThreads.length > 0
+          ? visibleThreads.map(renderThreadCard).join('')
+          : !draft
+          ? `<div class="rail-empty">划选左侧任意文字，或点段落右侧 💬 即可添加评论。<br/>蓝色代表提问方，绿色代表回答方。</div>`
+          : '');
+
+      document.getElementById('app').innerHTML = `
+        <header class="topbar">
+          <div class="topbar-inner">
+            <div class="topbar-left">
+              <div class="role-switch" title="切换当前发言人颜色">
+                <button class="role-btn ${state.role === 'asker' ? 'active' : ''}" onclick="setRole('asker')">
+                  <span class="role-dot asker"></span>提问方
+                </button>
+                <button class="role-btn ${state.role === 'answerer' ? 'active' : ''}" onclick="setRole('answerer')">
+                  <span class="role-dot answerer"></span>回答方
+                </button>
+              </div>
+              <span class="hint">划选任意文字即可像飞书一样批注评论</span>
+            </div>
+            <div class="topbar-right">
+              <button class="btn" onclick="copyTextSummary()">复制评论文本</button>
               ${
                 isHttp
-                  ? `<button class="btn" onclick="exportHtml()">${exportLabel}</button>
-                     <button class="btn btn-primary" onclick="copyShareLink()">${linkLabel}</button>`
-                  : `<button class="btn btn-primary" onclick="exportHtml()">${exportLabel} (.html)</button>`
+                  ? `<button class="btn btn-primary ${isAns ? 'role-answerer' : ''}" onclick="copyShareLink()">${shareBtnLabel}</button>`
+                  : `<button class="btn btn-primary ${isAns ? 'role-answerer' : ''}" onclick="exportHtml()">导出分享文件 (.html)</button>`
               }
             </div>
           </div>
         </header>
 
-        <main class="doc">
-      `;
-
-      DOC_SECTIONS.forEach((sec) => {
-        html += `<section class="section">`;
-        html += `<h2 class="section-title">${escapeHtml(sec.title)}</h2>`;
-        sec.blocks.forEach((blk) => {
-          const hasQ = state.questions.some((q) => q.blockId === blk.id);
-          html += `
-            <div class="block" data-block="${blk.id}">
-              <div class="block-row">
-                <p class="block-text">${escapeHtml(blk.text)}</p>
-                ${
-                  state.mode === 'ask'
-                    ? `<button class="ask-trigger ${hasQ ? 'always-show' : ''}" onclick="openComposer('${blk.id}')">+ 提问</button>`
-                    : ''
-                }
-              </div>
-              ${renderQaList(blk.id, indexMap)}
-            </div>
-          `;
-        });
-        html += `</section>`;
-      });
-
-      const hasGeneral = state.questions.some((q) => q.blockId === 'general');
-      if (state.mode === 'ask' || hasGeneral) {
-        html += `
-          <section class="general-section">
-            <div class="general-header">
-              <span class="general-title">整体补充问题</span>
+        <div class="workspace" onclick="clearActive()">
+          <main class="doc-col">${docHtml}</main>
+          <aside class="comment-rail" onclick="event.stopPropagation()">
+            <div class="rail-header">
+              <span class="rail-title">评论 (${openCount})</span>
               ${
-                state.mode === 'ask'
-                  ? `<button class="btn" onclick="openComposer('general')">+ 添加整体问题</button>`
+                resolvedCount > 0
+                  ? `<button class="rail-filter" onclick="toggleShowResolved()">${showResolved ? '隐藏已解决' : `查看已解决 (${resolvedCount})`}</button>`
                   : ''
               }
             </div>
-            ${renderQaList('general', indexMap)}
-          </section>
-        `;
-      }
+            <div class="card-list">${cardsHtml}</div>
+          </aside>
+        </div>
+      `;
 
-      html += `</main>`;
-
-      document.getElementById('app').innerHTML = html;
-
-      if (activeComposerBlockId) {
-        const input = document.getElementById('composer-input');
-        if (input) input.focus();
-      } else if (editingQuestionId) {
-        const input = document.getElementById('edit-input-' + editingQuestionId);
-        if (input) input.focus();
+      if (focusTarget === 'draft') {
+        const el = document.getElementById('draft-input');
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } else if (focusTarget && focusTarget.startsWith('reply:')) {
+        const tid = focusTarget.slice(6);
+        const el = document.getElementById('reply-input-' + tid);
+        if (el) {
+          el.focus();
+          el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+      } else if (focusTarget && focusTarget.startsWith('card:')) {
+        const tid = focusTarget.slice(5);
+        const card = document.getElementById('card-' + tid);
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       }
     }
 
-    window.setMode = function (mode) {
-      state.mode = mode;
-      activeComposerBlockId = null;
-      editingQuestionId = null;
+    // 计算选区在 .block-text 纯文本中的起止偏移
+    function getSelectionOffsets(blockEl, range) {
+      const walker = document.createTreeWalker(blockEl, NodeFilter.SHOW_TEXT, null);
+      let offset = 0;
+      let start = -1;
+      let end = -1;
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node === range.startContainer) {
+          start = offset + range.startOffset;
+        }
+        if (node === range.endContainer) {
+          end = offset + range.endOffset;
+          break;
+        }
+        offset += node.nodeValue.length;
+      }
+      if (start === -1 || end === -1 || end <= start) return null;
+      return { start, end };
+    }
+
+    function hidePopover() {
+      const pop = document.getElementById('sel-popover');
+      pop.style.display = 'none';
+      pendingSelection = null;
+    }
+
+    document.addEventListener('mouseup', (e) => {
+      if (e.target.closest('#sel-popover')) return;
+      setTimeout(() => {
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          hidePopover();
+          return;
+        }
+        const range = sel.getRangeAt(0);
+        const startEl = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : range.startContainer;
+        const endEl = range.endContainer.nodeType === 3 ? range.endContainer.parentElement : range.endContainer;
+        const startBlock = startEl && startEl.closest('.block-text');
+        const endBlock = endEl && endEl.closest('.block-text');
+        if (!startBlock || startBlock !== endBlock) {
+          hidePopover();
+          return;
+        }
+        const selectedText = sel.toString().trim();
+        if (!selectedText) {
+          hidePopover();
+          return;
+        }
+        const offsets = getSelectionOffsets(startBlock, range);
+        if (!offsets) {
+          hidePopover();
+          return;
+        }
+        const rect = range.getBoundingClientRect();
+        const pop = document.getElementById('sel-popover');
+        pop.style.left = rect.left + rect.width / 2 + 'px';
+        pop.style.top = Math.max(48, rect.top - 8) + 'px';
+        pop.style.display = 'block';
+        pendingSelection = {
+          blockId: startBlock.dataset.blockId,
+          start: offsets.start,
+          end: offsets.end,
+          quote: selectedText
+        };
+      }, 10);
+    });
+
+    document.getElementById('sel-popover').addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      if (!pendingSelection) return;
+      draft = { ...pendingSelection };
+      activeThreadId = null;
+      hidePopover();
+      window.getSelection().removeAllRanges();
+      render('draft');
+    });
+
+    window.setRole = function (role) {
+      state.role = role;
       saveState();
       render();
     };
 
-    window.openComposer = function (blockId) {
-      activeComposerBlockId = blockId;
-      editingQuestionId = null;
-      render();
-    };
-
-    window.closeComposer = function () {
-      activeComposerBlockId = null;
-      render();
-    };
-
-    window.submitQuestion = function (blockId) {
-      const input = document.getElementById('composer-input');
-      const val = (input ? input.value : '').trim();
-      if (!val) {
-        showToast('请先输入问题内容');
-        return;
+    window.clearActive = function () {
+      if (activeThreadId) {
+        activeThreadId = null;
+        render();
       }
-      state.questions.push({
-        id: uid(),
+    };
+
+    window.startBlockComment = function (blockId, e) {
+      if (e) e.stopPropagation();
+      const meta = getBlockMeta(blockId);
+      const snippet = meta.block ? meta.block.text.replace(/\n/g, ' ').slice(0, 36) : '';
+      draft = {
         blockId,
-        question: val,
-        answer: ''
-      });
-      activeComposerBlockId = null;
-      saveState();
+        start: null,
+        end: null,
+        quote: snippet + (meta.block && meta.block.text.length > 36 ? '…' : '')
+      };
+      activeThreadId = null;
+      hidePopover();
+      render('draft');
+    };
+
+    window.cancelDraft = function () {
+      draft = null;
       render();
     };
 
-    window.startEdit = function (qid) {
-      editingQuestionId = qid;
-      activeComposerBlockId = null;
-      render();
+    window.handleDraftKey = function (e) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitDraft();
+      } else if (e.key === 'Escape') {
+        cancelDraft();
+      }
     };
 
-    window.cancelEdit = function () {
-      editingQuestionId = null;
-      render();
-    };
-
-    window.saveEdit = function (qid) {
-      const input = document.getElementById('edit-input-' + qid);
-      const val = (input ? input.value : '').trim();
-      if (!val) {
-        showToast('问题内容不能为空');
+    window.submitDraft = function () {
+      const input = document.getElementById('draft-input');
+      const text = (input ? input.value : '').trim();
+      if (!text || !draft) {
+        showToast('请先输入评论内容');
         return;
       }
-      const target = state.questions.find((q) => q.id === qid);
-      if (target) target.question = val;
-      editingQuestionId = null;
+      const tid = uid('t');
+      state.threads.push({
+        id: tid,
+        blockId: draft.blockId,
+        start: draft.start,
+        end: draft.end,
+        quote: draft.quote,
+        resolved: false,
+        messages: [
+          {
+            id: uid('m'),
+            role: state.role,
+            text,
+            time: nowTime()
+          }
+        ]
+      });
+      draft = null;
+      activeThreadId = tid;
+      saveState();
+      render('card:' + tid);
+    };
+
+    window.selectThread = function (tid, e, focusReply) {
+      if (e) e.stopPropagation();
+      if (tid === '__draft__') return;
+      draft = null;
+      activeThreadId = tid;
+      const t = state.threads.find((x) => x.id === tid);
+      render(focusReply ? 'reply:' + tid : 'card:' + tid);
+      if (t) {
+        const blk = document.getElementById('block-' + t.blockId);
+        if (blk) blk.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+
+    window.handleReplyKey = function (e, tid) {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        submitReply(tid);
+      }
+    };
+
+    window.submitReply = function (tid) {
+      const input = document.getElementById('reply-input-' + tid);
+      const text = (input ? input.value : '').trim();
+      if (!text) return;
+      const t = state.threads.find((x) => x.id === tid);
+      if (!t) return;
+      t.messages.push({
+        id: uid('m'),
+        role: state.role,
+        text,
+        time: nowTime()
+      });
+      if (t.resolved) t.resolved = false;
+      saveState();
+      render('reply:' + tid);
+    };
+
+    window.deleteMessage = function (tid, mid, e) {
+      if (e) e.stopPropagation();
+      const t = state.threads.find((x) => x.id === tid);
+      if (!t) return;
+      t.messages = t.messages.filter((m) => m.id !== mid);
+      if (t.messages.length === 0) {
+        state.threads = state.threads.filter((x) => x.id !== tid);
+        if (activeThreadId === tid) activeThreadId = null;
+      }
       saveState();
       render();
     };
 
-    window.deleteQuestion = function (qid) {
-      state.questions = state.questions.filter((q) => q.id !== qid);
+    window.deleteThread = function (tid, e) {
+      if (e) e.stopPropagation();
+      state.threads = state.threads.filter((x) => x.id !== tid);
+      if (activeThreadId === tid) activeThreadId = null;
       saveState();
       render();
     };
 
-    window.updateAnswer = function (qid, val) {
-      const target = state.questions.find((q) => q.id === qid);
-      if (!target) return;
-      target.answer = val;
+    window.toggleResolve = function (tid, e) {
+      if (e) e.stopPropagation();
+      const t = state.threads.find((x) => x.id === tid);
+      if (!t) return;
+      t.resolved = !t.resolved;
+      if (t.resolved && !showResolved && activeThreadId === tid) {
+        activeThreadId = null;
+      }
       saveState();
+      render();
+    };
 
-      const item = document.querySelector(`.qa-item[data-qid="${qid}"] .qa-badge`);
-      if (item) {
-        const idx = getQuestionIndexMap()[qid] || '';
-        const done = Boolean(val && val.trim());
-        item.className = 'qa-badge ' + (done ? 'done' : 'pending');
-        item.textContent = `Q${idx} ${done ? '已答' : '待答'}`;
-      }
-      const statsEl = document.querySelector('.stats');
-      if (statsEl) {
-        const total = state.questions.length;
-        const answeredCount = state.questions.filter((q) => q.answer && q.answer.trim()).length;
-        statsEl.textContent = `共 ${total} 题 · 已答 ${answeredCount}/${total}`;
-      }
+    window.toggleShowResolved = function () {
+      showResolved = !showResolved;
+      render();
     };
 
     window.copyTextSummary = function () {
-      if (state.questions.length === 0) {
-        showToast('还没有添加任何问题');
+      if (state.threads.length === 0) {
+        showToast('还没有任何评论');
         return;
       }
-      const indexMap = getQuestionIndexMap();
-      const order = [];
-      DOC_SECTIONS.forEach((s) => s.blocks.forEach((b) => order.push(b.id)));
-      order.push('general');
-
-      const lines = ['【需求文档问答】', ''];
-      order.forEach((bid) => {
-        const qs = state.questions.filter((q) => q.blockId === bid);
-        if (qs.length === 0) return;
-        lines.push(`## ${getBlockLabel(bid)}`);
-        qs.forEach((q) => {
-          lines.push(`Q${indexMap[q.id]}：${q.question}`);
-          lines.push(`A${indexMap[q.id]}：${q.answer && q.answer.trim() ? q.answer.trim() : '（待回答）'}`);
-          lines.push('');
+      const orderMap = getBlockOrderMap();
+      const sorted = [...state.threads].sort((a, b) => (orderMap[a.blockId] ?? 999) - (orderMap[b.blockId] ?? 999));
+      const lines = ['【需求文档评论】', ''];
+      sorted.forEach((t, idx) => {
+        const meta = getBlockMeta(t.blockId);
+        const status = t.resolved ? ' [已解决]' : '';
+        lines.push(`${idx + 1}. ${meta.sectionTitle}｜“${t.quote}”${status}`);
+        t.messages.forEach((m) => {
+          lines.push(`   - ${ROLE_LABEL[m.role] || m.role}：${m.text}`);
         });
+        lines.push('');
       });
-
-      copyText(lines.join('\n').trim(), '已复制全部问答文本');
+      copyText(lines.join('\n').trim(), '已复制全部评论文本');
     };
 
     window.copyShareLink = function () {
-      if (state.questions.length === 0) {
-        showToast('请先添加至少一个问题再分享');
+      if (state.threads.length === 0) {
+        showToast('请先添加至少一条评论再分享');
         return;
       }
+      const nextRole = state.role === 'asker' ? 'answerer' : 'asker';
       const payload = {
-        mode: state.mode === 'ask' ? 'answer' : 'ask',
+        role: nextRole,
         exportedAt: Date.now(),
-        questions: state.questions
+        threads: state.threads
       };
-      const url = window.location.origin + window.location.pathname + '#s=' + encodeStateToHash(payload);
+      const url = window.location.origin + window.location.pathname + '#s=' + encodeState(payload);
       copyText(
         url,
-        state.mode === 'ask'
-          ? '已复制链接，发给对方打开即可直接回答'
-          : '已复制回传链接，发回给提问人即可查看回答'
+        nextRole === 'answerer'
+          ? '已复制链接，对方打开默认切换为绿色「回答方」'
+          : '已复制回传链接，发回给提问方即可查看回复'
       );
     };
 
@@ -909,32 +1353,31 @@
         toastEl.className = 'toast';
         toastEl.textContent = '';
       }
-
-      const exportedState = {
-        mode: state.mode === 'ask' ? 'answer' : 'ask',
-        exportedAt: Date.now(),
-        questions: state.questions
-      };
+      const nextRole = state.role === 'asker' ? 'answerer' : 'asker';
       const stateScript = clone.querySelector('#embedded-state');
       if (stateScript) {
-        stateScript.textContent = JSON.stringify(exportedState);
+        stateScript.textContent = JSON.stringify({
+          role: nextRole,
+          exportedAt: Date.now(),
+          threads: state.threads
+        });
       }
-
-      const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
-      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const blob = new Blob(['<!DOCTYPE html>\n' + clone.outerHTML], { type: 'text/html;charset=utf-8' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = state.mode === 'ask' ? '需求文档-待回答.html' : '需求文档-已回答.html';
+      a.download = nextRole === 'answerer' ? '需求文档-待回复.html' : '需求文档-已回复.html';
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      showToast(state.mode === 'ask' ? '已导出，直接把文件发给对方即可' : '已导出，把文件发回给提问人即可');
+      showToast('已导出文件');
     };
 
     window.addEventListener('hashchange', () => {
       state = loadInitialState();
+      activeThreadId = null;
+      draft = null;
       render();
     });
 
