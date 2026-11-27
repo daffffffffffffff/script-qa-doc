@@ -700,8 +700,8 @@
     ];
 
     const ROLE_LABEL = {
-      asker: '提问方',
-      answerer: '回答方'
+      asker: 'daf',
+      answerer: '对方'
     };
 
     const STORAGE_KEY = 'script_doc_feishu_comments_v2';
@@ -986,7 +986,7 @@
       const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
       const isAns = state.role === 'answerer';
 
-      const shareBtnLabel = state.role === 'asker' ? '复制链接发给对方回答' : '复制链接发回给提问方';
+      const shareBtnLabel = state.role === 'asker' ? '复制链接发给对方' : '复制链接发回给 daf';
 
       const docHtml = DOC_SECTIONS.map((sec) => {
         const blocksHtml = sec.blocks
@@ -1015,7 +1015,7 @@
         (visibleThreads.length > 0
           ? visibleThreads.map(renderThreadCard).join('')
           : !draft
-          ? `<div class="rail-empty">划选左侧任意文字，或点段落右侧 💬 即可添加评论。<br/>蓝色代表提问方，绿色代表回答方。</div>`
+          ? `<div class="rail-empty">划选左侧任意文字，或点段落右侧 💬 即可添加评论。<br/>蓝色为 daf，绿色为对方。</div>`
           : '');
 
       document.getElementById('app').innerHTML = `
@@ -1024,10 +1024,10 @@
             <div class="topbar-left">
               <div class="role-switch" title="切换当前发言人颜色">
                 <button class="role-btn ${state.role === 'asker' ? 'active' : ''}" onclick="setRole('asker')">
-                  <span class="role-dot asker"></span>提问方
+                  <span class="role-dot asker"></span>daf
                 </button>
                 <button class="role-btn ${state.role === 'answerer' ? 'active' : ''}" onclick="setRole('answerer')">
-                  <span class="role-dot answerer"></span>回答方
+                  <span class="role-dot answerer"></span>对方
                 </button>
               </div>
               <span class="hint">划选任意文字即可像飞书一样批注评论</span>
@@ -1339,8 +1339,8 @@
       copyText(
         url,
         nextRole === 'answerer'
-          ? '已复制链接，对方打开默认切换为绿色「回答方」'
-          : '已复制回传链接，发回给提问方即可查看回复'
+          ? '已复制链接，对方打开默认以绿色「对方」身份回复'
+          : '已复制回传链接，发回给 daf 即可查看回复'
       );
     };
 
