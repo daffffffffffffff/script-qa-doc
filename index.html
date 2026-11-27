@@ -112,6 +112,24 @@
       color: var(--subtle);
     }
 
+    .sync-badge {
+      font-size: 12px;
+      color: var(--subtle);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .sync-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+
+    .sync-dot.syncing { background: #f59e0b; }
+    .sync-dot.error { background: #ef4444; }
+
     .topbar-right {
       display: flex;
       align-items: center;
@@ -706,12 +724,16 @@
       answerer: '对方'
     };
 
-    const STORAGE_KEY = 'script_doc_feishu_comments_v2';
-    let state = { role: 'asker', exportedAt: 0, threads: [] };
+    const SYNC_URL = 'https://textdb.dev/api/data/daf-juben-qa-20261127-8f4k9m2p';
+    const STORAGE_KEY = 'script_doc_feishu_comments_v3';
+    let state = { role: 'asker', updatedAt: 0, threads: [] };
     let activeThreadId = null;
     let draft = null; // { blockId, start, end, quote }
     let showResolved = false;
     let pendingSelection = null;
+    let syncStatus = 'syncing'; // 'synced' | 'syncing' | 'error'
+    let isMutating = false;
+    let lastSyncedSignature = '';
 
     function uid(prefix) {
       return prefix + '_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
@@ -726,86 +748,163 @@
       return `${mm}-${dd} ${hh}:${mi}`;
     }
 
-    function encodeState(obj) {
-      const json = JSON.stringify(obj);
-      const bytes = new TextEncoder().encode(json);
-      let bin = '';
-      bytes.forEach((b) => (bin += String.fromCharCode(b)));
-      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-    }
-
-    function decodeState(str) {
-      let clean = decodeURIComponent(str.trim());
-      let b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
-      const pad = b64.length % 4;
-      if (pad) b64 += '='.repeat(4 - pad);
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      return JSON.parse(new TextDecoder().decode(bytes));
-    }
-
-    function syncUrlHash() {
-      if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+    function getInitialRole() {
+      const params = new URLSearchParams(window.location.search);
+      const r = params.get('role');
+      if (r === 'answerer' || r === 'asker') return r;
       try {
-        if (state.threads.length === 0) {
-          history.replaceState(null, '', window.location.pathname + window.location.search);
-        } else {
-          const payload = {
-            role: state.role,
-            exportedAt: Date.now(),
-            threads: state.threads
-          };
-          history.replaceState(null, '', '#s=' + encodeState(payload));
-        }
+        const saved = localStorage.getItem(STORAGE_KEY + '_role');
+        if (saved === 'answerer' || saved === 'asker') return saved;
       } catch (e) {}
+      return 'asker';
     }
 
-    function loadInitialState() {
-      const hash = window.location.hash || '';
-      if (hash.startsWith('#s=')) {
-        try {
-          const parsed = decodeState(hash.slice(3));
-          if (parsed && Array.isArray(parsed.threads)) {
-            parsed.updatedAt = Date.now();
-            try {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
-            } catch (e) {}
-            return parsed;
-          }
-        } catch (e) {}
+    function parseRemoteText(raw) {
+      if (!raw || !raw.trim()) return null;
+      let cleaned = raw.trim();
+      if (cleaned.endsWith('=') && !cleaned.endsWith('"}=')) {
+        // fallback if form-encoded
       }
-
-      let embedded = { role: 'asker', exportedAt: 0, threads: [] };
+      if (cleaned.endsWith('=') && cleaned.startsWith('{')) {
+        cleaned = cleaned.slice(0, -1);
+      }
       try {
-        const el = document.getElementById('embedded-state');
-        if (el && el.textContent.trim()) {
-          embedded = JSON.parse(el.textContent.trim());
-        }
+        const obj = JSON.parse(cleaned);
+        if (obj && Array.isArray(obj.threads)) return obj;
+      } catch (e) {}
+      return null;
+    }
+
+    async function fetchRemote() {
+      const res = await fetch(SYNC_URL + '?_=' + Date.now(), {
+        method: 'GET',
+        cache: 'no-store'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const text = await res.text();
+      return parseRemoteText(text);
+    }
+
+    async function pushRemote(threads) {
+      const payload = {
+        version: 1,
+        updatedAt: Date.now(),
+        threads
+      };
+      const body = JSON.stringify(payload);
+      const res = await fetch(SYNC_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain' },
+        body
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      lastSyncedSignature = JSON.stringify(threads);
+      try {
+        localStorage.setItem(STORAGE_KEY, body);
+      } catch (e) {}
+    }
+
+    function updateSyncBadge() {
+      const dot = document.getElementById('sync-dot');
+      const txt = document.getElementById('sync-text');
+      if (!dot || !txt) return;
+      dot.className = 'sync-dot ' + (syncStatus === 'syncing' ? 'syncing' : syncStatus === 'error' ? 'error' : '');
+      txt.textContent = syncStatus === 'syncing' ? '同步中…' : syncStatus === 'error' ? '离线（稍后重试）' : '实时同步已连接';
+    }
+
+    async function mutateRemote(mutatorFn) {
+      isMutating = true;
+      syncStatus = 'syncing';
+      updateSyncBadge();
+
+      // 1. 本地立即生效
+      mutatorFn(state.threads);
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({ updatedAt: Date.now(), threads: state.threads }));
       } catch (e) {}
 
-      let local = null;
+      // 2. 拉取最新云端并应用同一变更，避免覆盖对方刚发的评论
+      try {
+        const remote = await fetchRemote();
+        let baseThreads = remote ? remote.threads : JSON.parse(JSON.stringify(state.threads));
+        if (remote) {
+          mutatorFn(baseThreads);
+          state.threads = baseThreads;
+        }
+        await pushRemote(state.threads);
+        syncStatus = 'synced';
+      } catch (e) {
+        syncStatus = 'error';
+        showToast('云端同步失败，已暂存本地');
+      } finally {
+        isMutating = false;
+        updateSyncBadge();
+      }
+    }
+
+    async function pullFromCloud(isInitial) {
+      if (isMutating) return;
+      if (isInitial) {
+        syncStatus = 'syncing';
+        updateSyncBadge();
+      }
+      try {
+        const remote = await fetchRemote();
+        if (remote && Array.isArray(remote.threads)) {
+          const sig = JSON.stringify(remote.threads);
+          if (sig !== lastSyncedSignature) {
+            lastSyncedSignature = sig;
+            state.threads = remote.threads;
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+            } catch (e) {}
+            renderPreservingFocus();
+          }
+        }
+        syncStatus = 'synced';
+      } catch (e) {
+        syncStatus = 'error';
+      }
+      updateSyncBadge();
+    }
+
+    function renderPreservingFocus() {
+      const ae = document.activeElement;
+      const isTextArea = ae && ae.tagName === 'TEXTAREA' && ae.id;
+      const saved = isTextArea
+        ? { id: ae.id, value: ae.value, start: ae.selectionStart, end: ae.selectionEnd }
+        : null;
+      render();
+      if (saved) {
+        const el = document.getElementById(saved.id);
+        if (el) {
+          el.value = saved.value;
+          el.focus();
+          try {
+            el.setSelectionRange(saved.start, saved.end);
+          } catch (e) {}
+        }
+      }
+    }
+
+    function loadLocalCache() {
+      state.role = getInitialRole();
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) local = JSON.parse(raw);
-      } catch (e) {}
-
-      if (local && Array.isArray(local.threads)) {
-        if ((embedded.exportedAt || 0) > (local.updatedAt || 0)) {
-          return embedded;
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.threads)) {
+            state.threads = parsed.threads;
+            lastSyncedSignature = JSON.stringify(state.threads);
+          }
         }
-        return local;
-      }
-
-      return embedded;
+      } catch (e) {}
     }
 
-    function saveState() {
-      state.updatedAt = Date.now();
+    function saveRole() {
       try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        localStorage.setItem(STORAGE_KEY + '_role', state.role);
       } catch (e) {}
-      syncUrlHash();
     }
 
     function showToast(msg) {
@@ -1012,7 +1111,7 @@
       const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
       const isAns = state.role === 'answerer';
 
-      const shareBtnLabel = state.role === 'asker' ? '复制链接发给对方' : '复制链接发回给 daf';
+      const shareBtnLabel = state.role === 'asker' ? '复制短链接发给对方' : '复制短链接发给 daf';
 
       const docHtml = DOC_SECTIONS.map((sec) => {
         const blocksHtml = sec.blocks
@@ -1056,7 +1155,11 @@
                   <span class="role-dot answerer"></span>对方
                 </button>
               </div>
-              <span class="hint">划选任意文字即可像飞书一样批注评论</span>
+              <span class="sync-badge">
+                <span id="sync-dot" class="sync-dot ${syncStatus === 'syncing' ? 'syncing' : syncStatus === 'error' ? 'error' : ''}"></span>
+                <span id="sync-text">${syncStatus === 'syncing' ? '同步中…' : syncStatus === 'error' ? '离线（稍后重试）' : '实时同步已连接'}</span>
+              </span>
+              <span class="hint">划选任意文字即可批注评论</span>
             </div>
             <div class="topbar-right">
               <button class="btn" onclick="copyTextSummary()">复制评论文本</button>
@@ -1185,7 +1288,7 @@
 
     window.setRole = function (role) {
       state.role = role;
-      saveState();
+      saveRole();
       render();
     };
 
@@ -1233,7 +1336,7 @@
         return;
       }
       const tid = uid('t');
-      state.threads.push({
+      const newThread = {
         id: tid,
         blockId: draft.blockId,
         start: draft.start,
@@ -1248,10 +1351,12 @@
             time: nowTime()
           }
         ]
-      });
+      };
       draft = null;
       activeThreadId = tid;
-      saveState();
+      mutateRemote((threads) => {
+        if (!threads.some((x) => x.id === tid)) threads.push(newThread);
+      });
       render('card:' + tid);
     };
 
@@ -1279,49 +1384,59 @@
       const input = document.getElementById('reply-input-' + tid);
       const text = (input ? input.value : '').trim();
       if (!text) return;
-      const t = state.threads.find((x) => x.id === tid);
-      if (!t) return;
-      t.messages.push({
+      const newMsg = {
         id: uid('m'),
         role: state.role,
         text,
         time: nowTime()
+      };
+      mutateRemote((threads) => {
+        const t = threads.find((x) => x.id === tid);
+        if (!t) return;
+        if (!t.messages.some((m) => m.id === newMsg.id)) {
+          t.messages.push(newMsg);
+        }
+        if (t.resolved) t.resolved = false;
       });
-      if (t.resolved) t.resolved = false;
-      saveState();
       render('reply:' + tid);
     };
 
     window.deleteMessage = function (tid, mid, e) {
       if (e) e.stopPropagation();
-      const t = state.threads.find((x) => x.id === tid);
-      if (!t) return;
-      t.messages = t.messages.filter((m) => m.id !== mid);
-      if (t.messages.length === 0) {
-        state.threads = state.threads.filter((x) => x.id !== tid);
-        if (activeThreadId === tid) activeThreadId = null;
-      }
-      saveState();
+      mutateRemote((threads) => {
+        const idx = threads.findIndex((x) => x.id === tid);
+        if (idx === -1) return;
+        threads[idx].messages = threads[idx].messages.filter((m) => m.id !== mid);
+        if (threads[idx].messages.length === 0) {
+          threads.splice(idx, 1);
+          if (activeThreadId === tid) activeThreadId = null;
+        }
+      });
       render();
     };
 
     window.deleteThread = function (tid, e) {
       if (e) e.stopPropagation();
-      state.threads = state.threads.filter((x) => x.id !== tid);
       if (activeThreadId === tid) activeThreadId = null;
-      saveState();
+      mutateRemote((threads) => {
+        const idx = threads.findIndex((x) => x.id === tid);
+        if (idx !== -1) threads.splice(idx, 1);
+      });
       render();
     };
 
     window.toggleResolve = function (tid, e) {
       if (e) e.stopPropagation();
-      const t = state.threads.find((x) => x.id === tid);
-      if (!t) return;
-      t.resolved = !t.resolved;
-      if (t.resolved && !showResolved && activeThreadId === tid) {
+      const current = state.threads.find((x) => x.id === tid);
+      if (!current) return;
+      const nextVal = !current.resolved;
+      if (nextVal && !showResolved && activeThreadId === tid) {
         activeThreadId = null;
       }
-      saveState();
+      mutateRemote((threads) => {
+        const t = threads.find((x) => x.id === tid);
+        if (t) t.resolved = nextVal;
+      });
       render();
     };
 
@@ -1351,22 +1466,14 @@
     };
 
     window.copyShareLink = function () {
-      if (state.threads.length === 0) {
-        showToast('请先添加至少一条评论再分享');
-        return;
-      }
-      const nextRole = state.role === 'asker' ? 'answerer' : 'asker';
-      const payload = {
-        role: nextRole,
-        exportedAt: Date.now(),
-        threads: state.threads
-      };
-      const url = window.location.origin + window.location.pathname + '#s=' + encodeState(payload);
+      const targetRole = state.role === 'asker' ? 'answerer' : 'asker';
+      const base = window.location.origin + window.location.pathname;
+      const url = targetRole === 'answerer' ? base + '?role=answerer' : base;
       copyText(
         url,
-        nextRole === 'answerer'
-          ? '已复制链接，对方打开默认以绿色「对方」身份回复'
-          : '已复制回传链接，发回给 daf 即可查看回复'
+        targetRole === 'answerer'
+          ? '已复制短链接，对方打开即可实时同步查看与回复'
+          : '已复制短链接发给 daf'
       );
     };
 
@@ -1400,16 +1507,21 @@
       showToast('已导出文件');
     };
 
-    window.addEventListener('hashchange', () => {
-      state = loadInitialState();
-      activeThreadId = null;
-      draft = null;
-      render();
-    });
-
-    state = loadInitialState();
-    syncUrlHash();
+    loadLocalCache();
     render();
+    pullFromCloud(true);
+
+    setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        pullFromCloud(false);
+      }
+    }, 3500);
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        pullFromCloud(false);
+      }
+    });
   </script>
 </body>
 </html>
