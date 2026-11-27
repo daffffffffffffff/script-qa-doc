@@ -40,10 +40,12 @@
 
     /* 顶部栏 */
     .topbar {
-      position: sticky;
+      position: fixed;
       top: 0;
+      left: 0;
+      right: 0;
       z-index: 30;
-      background: rgba(255, 255, 255, 0.94);
+      background: rgba(255, 255, 255, 0.95);
       backdrop-filter: blur(8px);
       border-bottom: 1px solid var(--border-light);
     }
@@ -166,7 +168,7 @@
       display: flex;
       align-items: flex-start;
       gap: 32px;
-      padding: 32px 24px 96px;
+      padding: 84px 24px 96px;
     }
 
     .doc-col {
@@ -733,11 +735,30 @@
     }
 
     function decodeState(str) {
-      const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+      let clean = decodeURIComponent(str.trim());
+      let b64 = clean.replace(/-/g, '+').replace(/_/g, '/');
+      const pad = b64.length % 4;
+      if (pad) b64 += '='.repeat(4 - pad);
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    function syncUrlHash() {
+      if (window.location.protocol !== 'http:' && window.location.protocol !== 'https:') return;
+      try {
+        if (state.threads.length === 0) {
+          history.replaceState(null, '', window.location.pathname + window.location.search);
+        } else {
+          const payload = {
+            role: state.role,
+            exportedAt: Date.now(),
+            threads: state.threads
+          };
+          history.replaceState(null, '', '#s=' + encodeState(payload));
+        }
+      } catch (e) {}
     }
 
     function loadInitialState() {
@@ -746,6 +767,10 @@
         try {
           const parsed = decodeState(hash.slice(3));
           if (parsed && Array.isArray(parsed.threads)) {
+            parsed.updatedAt = Date.now();
+            try {
+              localStorage.setItem(STORAGE_KEY, JSON.stringify(parsed));
+            } catch (e) {}
             return parsed;
           }
         } catch (e) {}
@@ -780,6 +805,7 @@
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       } catch (e) {}
+      syncUrlHash();
     }
 
     function showToast(msg) {
@@ -1382,6 +1408,7 @@
     });
 
     state = loadInitialState();
+    syncUrlHash();
     render();
   </script>
 </body>
