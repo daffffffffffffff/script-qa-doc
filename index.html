@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>需求文档 · 提问与回答</title>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #111111;
+      --muted: #666666;
+      --subtle: #999999;
+      --border: #e8e8e8;
+      --hover-bg: #fafafa;
+      --card-bg: #f8f9fa;
+      --accent: #111111;
+      --accent-soft: #f1f3f5;
+      --pending: #d97706;
+      --done: #15803d;
+      --danger: #dc2626;
+      --radius: 8px;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Helvetica Neue", sans-serif;
+      font-size: 16px;
+      line-height: 1.75;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .toolbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .toolbar-inner {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 10px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .toolbar-left {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .mode-switch {
+      display: inline-flex;
+      background: var(--accent-soft);
+      padding: 3px;
+      border-radius: 7px;
+      gap: 2px;
+    }
+
+    .mode-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 5px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-btn.active {
+      background: #ffffff;
+      color: var(--text);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+    }
+
+    .stats {
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--text);
+      font-size: 13px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .btn:hover {
+      background: var(--hover-bg);
+      border-color: #d4d4d4;
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .btn-primary:hover {
+      background: #2b2b2b;
+      border-color: #2b2b2b;
+    }
+
+    .doc {
+      max-width: 780px;
+      margin: 0 auto;
+      padding: 36px 24px 96px;
+    }
+
+    .section {
+      margin-bottom: 28px;
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 0 0 6px;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .block {
+      position: relative;
+      padding: 6px 10px;
+      margin: 0 -10px 10px;
+      border-radius: var(--radius);
+      transition: background 0.15s ease;
+    }
+
+    .block:hover {
+      background: var(--hover-bg);
+    }
+
+    .block-row {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .block-text {
+      margin: 0;
+      flex: 1;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .ask-trigger {
+      flex-shrink: 0;
+      opacity: 0;
+      border: 1px solid var(--border);
+      background: #ffffff;
+      color: var(--muted);
+      font-size: 12px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      cursor: pointer;
+      margin-top: 2px;
+      transition: opacity 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .block:hover .ask-trigger,
+    .block:focus-within .ask-trigger,
+    .ask-trigger.always-show {
+      opacity: 1;
+    }
+
+    .ask-trigger:hover {
+      color: var(--text);
+      border-color: #bdbdbd;
+    }
+
+    .qa-list {
+      margin-top: 8px;
+      padding-left: 14px;
+      border-left: 2px solid #e2e2e2;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .qa-item {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 12px;
+    }
+
+    .qa-header {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .qa-q {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text);
+      line-height: 1.55;
+      flex: 1;
+      white-space: pre-wrap;
+    }
+
+    .qa-badge {
+      display: inline-block;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 1px 6px;
+      border-radius: 4px;
+      margin-right: 6px;
+      vertical-align: 1px;
+    }
+
+    .qa-badge.pending {
+      background: #fef3c7;
+      color: var(--pending);
+    }
+
+    .qa-badge.done {
+      background: #dcfce7;
+      color: var(--done);
+    }
+
+    .qa-actions {
+      display: flex;
+      gap: 6px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      border: none;
+      background: transparent;
+      color: var(--subtle);
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+    }
+
+    .icon-btn:hover {
+      color: var(--text);
+      background: rgba(0, 0, 0, 0.05);
+    }
+
+    .icon-btn.danger:hover {
+      color: var(--danger);
+    }
+
+    .qa-answer-box {
+      margin-top: 8px;
+    }
+
+    .qa-textarea {
+      width: 100%;
+      min-height: 60px;
+      resize: vertical;
+      border: 1px solid #dcdcdc;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-family: inherit;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--text);
+      background: #ffffff;
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+
+    .qa-textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .qa-answer-readonly {
+      margin-top: 6px;
+      font-size: 14px;
+      color: #222222;
+      background: #ffffff;
+      border: 1px solid #ececec;
+      border-radius: 6px;
+      padding: 8px 10px;
+      white-space: pre-wrap;
+    }
+
+    .qa-answer-empty {
+      margin-top: 6px;
+      font-size: 13px;
+      color: var(--subtle);
+    }
+
+    .composer {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: #ffffff;
+      border: 1px solid #d4d4d4;
+      border-radius: var(--radius);
+    }
+
+    .composer-footer {
+      margin-top: 8px;
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+    }
+
+    .general-section {
+      margin-top: 36px;
+      padding-top: 20px;
+      border-top: 1px dashed var(--border);
+    }
+
+    .general-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    .general-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      left: 50%;
+      transform: translateX(-50%) translateY(16px);
+      background: #111111;
+      color: #ffffff;
+      font-size: 13px;
+      padding: 8px 16px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+
+    .toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    @media (max-width: 640px) {
+      .toolbar-inner {
+        padding: 10px 16px;
+      }
+      .doc {
+        padding: 24px 16px 80px;
+      }
+      .ask-trigger {
+        opacity: 1;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <div id="toast" class="toast"></div>
+
+  <script id="embedded-state" type="application/json">{"mode":"ask","exportedAt":0,"questions":[]}</script>
+
+  <script>
+    const DOC_SECTIONS = [
+      {
+        id: 'home',
+        title: '首页',
+        blocks: [
+          {
+            id: 'home-1',
+            text: '页面上方为可滑动banner页，用来发布店铺近期活动'
+          },
+          {
+            id: 'home-2',
+            text: '店铺公告栏'
+          },
+          {
+            id: 'home-3',
+            text: '中间为拼车信息，拼车信息需要体现：1.剧本名2.剧本封面3.时间4.剧本人数5.该车次目前还差哪些角色位6.还差人的角色位的上车金额7.该本时长8.本场车次的剧组成员9.上车按钮10.点了上车会弹窗付费，付费后确定上车'
+          },
+          {
+            id: 'home-4',
+            text: '下方为剧本推荐，需要体现：1.剧本封面以及剧本名2.点击封面进去后可以看到该剧本的剧组npc成员照片（基本上都是3个npc）3.剧本介绍4.该剧本演绎视频'
+          }
+        ]
+      },
+      {
+        id: 'rank',
+        title: '榜单',
+        blocks: [
+          {
+            id: 'rank-1',
+            text: '分卡司（DM)人气榜和玩家累充榜，ui给我做做好，我需要这部分看起来比较精美\n卡司人气榜点击卡司头像或名字可以进入该卡司详情，可以看到该卡司会哪些剧本，以及看到他的一些形象妆造以及玩家给该卡司的评价，该页面下方需要有一个玩家评价入口以及为其打榜充钱的入口，打榜前三位可以分别获得3，2，1张万能指定卡'
+          }
+        ]
+      },
+      {
+        id: 'collection',
+        title: '典藏',
+        blocks: [
+          {
+            id: 'collection-1',
+            text: '要有拍卖功能，店家端发布本轮拍卖品，玩家端可以看到起拍价以及参与拍卖，每次加价50元起'
+          },
+          {
+            id: 'collection-2',
+            text: '要有抽卡奖池功能，奖池里包含贴纸，某剧本碎片，以及金色奖品万能指定卡，我希望保底在1500元，150抽，每抽10块，'
+          }
+        ]
+      },
+      {
+        id: 'world',
+        title: '世界频道',
+        blocks: [
+          {
+            id: 'world-1',
+            text: '这就是个聊天室，每个人可以在里面聊天，聊天框需要显示个人的贵族等级以及聊天框特效（根据打过的剧本以及累充解锁）'
+          }
+        ]
+      },
+      {
+        id: 'profile',
+        title: '个人中心',
+        blocks: [
+          {
+            id: 'profile-1',
+            text: '个人贵族等级，v1-v10,个人累充记录，头像，昵称，联系客服，'
+          }
+        ]
+      }
+    ];
+
+    const STORAGE_KEY = 'script_doc_qa_v1';
+    let state = { mode: 'ask', exportedAt: 0, questions: [] };
+    let activeComposerBlockId = null;
+    let editingQuestionId = null;
+
+    function uid() {
+      return 'q_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+    }
+
+    function encodeStateToHash(obj) {
+      const json = JSON.stringify(obj);
+      const bytes = new TextEncoder().encode(json);
+      let bin = '';
+      bytes.forEach((b) => (bin += String.fromCharCode(b)));
+      return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    }
+
+    function decodeStateFromHash(str) {
+      const b64 = str.replace(/-/g, '+').replace(/_/g, '/');
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      return JSON.parse(new TextDecoder().decode(bytes));
+    }
+
+    function loadInitialState() {
+      const hash = window.location.hash || '';
+      if (hash.startsWith('#s=')) {
+        try {
+          const parsed = decodeStateFromHash(hash.slice(3));
+          if (parsed && Array.isArray(parsed.questions)) {
+            return parsed;
+          }
+        } catch (e) {}
+      }
+
+      let embedded = { mode: 'ask', exportedAt: 0, questions: [] };
+      try {
+        const el = document.getElementById('embedded-state');
+        if (el && el.textContent.trim()) {
+          embedded = JSON.parse(el.textContent.trim());
+        }
+      } catch (e) {}
+
+      let local = null;
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) local = JSON.parse(raw);
+      } catch (e) {}
+
+      if (local && Array.isArray(local.questions)) {
+        const localTime = local.updatedAt || 0;
+        const embeddedTime = embedded.exportedAt || 0;
+        if (embeddedTime > localTime) {
+          return embedded;
+        }
+        return local;
+      }
+
+      return embedded;
+    }
+
+    function saveState() {
+      state.updatedAt = Date.now();
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => el.classList.remove('show'), 2400);
+    }
+
+    function copyText(text, okMsg) {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(
+          () => showToast(okMsg),
+          () => fallbackCopy(text, okMsg)
+        );
+      } else {
+        fallbackCopy(text, okMsg);
+      }
+    }
+
+    function fallbackCopy(text, okMsg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast(okMsg);
+      } catch (e) {
+        showToast('复制失败，请手动复制');
+      }
+      document.body.removeChild(ta);
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function getBlockLabel(blockId) {
+      if (blockId === 'general') return '整体补充问题';
+      for (const sec of DOC_SECTIONS) {
+        for (const blk of sec.blocks) {
+          if (blk.id === blockId) {
+            const snippet = blk.text.replace(/\n/g, ' ').slice(0, 20);
+            return `${sec.title}（${snippet}${blk.text.length > 20 ? '…' : ''}）`;
+          }
+        }
+      }
+      return '其他';
+    }
+
+    function getQuestionIndexMap() {
+      const map = {};
+      let idx = 1;
+      const order = [];
+      DOC_SECTIONS.forEach((s) => s.blocks.forEach((b) => order.push(b.id)));
+      order.push('general');
+      order.forEach((bid) => {
+        state.questions
+          .filter((q) => q.blockId === bid)
+          .forEach((q) => {
+            map[q.id] = idx++;
+          });
+      });
+      return map;
+    }
+
+    function renderQaList(blockId, indexMap) {
+      const list = state.questions.filter((q) => q.blockId === blockId);
+      const hasComposer = state.mode === 'ask' && activeComposerBlockId === blockId;
+      if (list.length === 0 && !hasComposer) return '';
+
+      let html = '<div class="qa-list">';
+
+      list.forEach((q) => {
+        const num = indexMap[q.id] || '';
+        const answered = Boolean(q.answer && q.answer.trim());
+        const isEditing = state.mode === 'ask' && editingQuestionId === q.id;
+
+        html += `<div class="qa-item" data-qid="${q.id}">`;
+
+        if (isEditing) {
+          html += `
+            <textarea class="qa-textarea" id="edit-input-${q.id}" placeholder="修改问题...">${escapeHtml(q.question)}</textarea>
+            <div class="composer-footer">
+              <button class="btn" onclick="cancelEdit()">取消</button>
+              <button class="btn btn-primary" onclick="saveEdit('${q.id}')">保存</button>
+            </div>
+          `;
+        } else {
+          html += `
+            <div class="qa-header">
+              <div class="qa-q">
+                <span class="qa-badge ${answered ? 'done' : 'pending'}">Q${num} ${answered ? '已答' : '待答'}</span>${escapeHtml(q.question)}
+              </div>
+              ${
+                state.mode === 'ask'
+                  ? `<div class="qa-actions">
+                      <button class="icon-btn" onclick="startEdit('${q.id}')">编辑</button>
+                      <button class="icon-btn danger" onclick="deleteQuestion('${q.id}')">删除</button>
+                    </div>`
+                  : ''
+              }
+            </div>
+          `;
+
+          if (state.mode === 'answer') {
+            html += `
+              <div class="qa-answer-box">
+                <textarea
+                  class="qa-textarea"
+                  placeholder="在这里输入你的回答..."
+                  oninput="updateAnswer('${q.id}', this.value)"
+                >${escapeHtml(q.answer || '')}</textarea>
+              </div>
+            `;
+          } else {
+            if (answered) {
+              html += `<div class="qa-answer-readonly">答：${escapeHtml(q.answer)}</div>`;
+            } else {
+              html += `<div class="qa-answer-empty">等待对方回答</div>`;
+            }
+          }
+        }
+
+        html += '</div>';
+      });
+
+      if (hasComposer) {
+        html += `
+          <div class="composer">
+            <textarea class="qa-textarea" id="composer-input" placeholder="输入你想针对这段提的问题..."></textarea>
+            <div class="composer-footer">
+              <button class="btn" onclick="closeComposer()">取消</button>
+              <button class="btn btn-primary" onclick="submitQuestion('${blockId}')">添加问题</button>
+            </div>
+          </div>
+        `;
+      }
+
+      html += '</div>';
+      return html;
+    }
+
+    function render() {
+      const indexMap = getQuestionIndexMap();
+      const total = state.questions.length;
+      const answeredCount = state.questions.filter((q) => q.answer && q.answer.trim()).length;
+      const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
+
+      const linkLabel = state.mode === 'ask' ? '复制链接发给对方回答' : '复制已回答链接发回';
+      const exportLabel = state.mode === 'ask' ? '导出文件' : '导出已回答文件';
+
+      let html = `
+        <header class="toolbar">
+          <div class="toolbar-inner">
+            <div class="toolbar-left">
+              <div class="mode-switch">
+                <button class="mode-btn ${state.mode === 'ask' ? 'active' : ''}" onclick="setMode('ask')">提问模式</button>
+                <button class="mode-btn ${state.mode === 'answer' ? 'active' : ''}" onclick="setMode('answer')">回答模式</button>
+              </div>
+              <span class="stats">共 ${total} 题 · 已答 ${answeredCount}/${total}</span>
+            </div>
+            <div class="toolbar-right">
+              <button class="btn" onclick="copyTextSummary()">复制问答文本</button>
+              ${
+                isHttp
+                  ? `<button class="btn" onclick="exportHtml()">${exportLabel}</button>
+                     <button class="btn btn-primary" onclick="copyShareLink()">${linkLabel}</button>`
+                  : `<button class="btn btn-primary" onclick="exportHtml()">${exportLabel} (.html)</button>`
+              }
+            </div>
+          </div>
+        </header>
+
+        <main class="doc">
+      `;
+
+      DOC_SECTIONS.forEach((sec) => {
+        html += `<section class="section">`;
+        html += `<h2 class="section-title">${escapeHtml(sec.title)}</h2>`;
+        sec.blocks.forEach((blk) => {
+          const hasQ = state.questions.some((q) => q.blockId === blk.id);
+          html += `
+            <div class="block" data-block="${blk.id}">
+              <div class="block-row">
+                <p class="block-text">${escapeHtml(blk.text)}</p>
+                ${
+                  state.mode === 'ask'
+                    ? `<button class="ask-trigger ${hasQ ? 'always-show' : ''}" onclick="openComposer('${blk.id}')">+ 提问</button>`
+                    : ''
+                }
+              </div>
+              ${renderQaList(blk.id, indexMap)}
+            </div>
+          `;
+        });
+        html += `</section>`;
+      });
+
+      const hasGeneral = state.questions.some((q) => q.blockId === 'general');
+      if (state.mode === 'ask' || hasGeneral) {
+        html += `
+          <section class="general-section">
+            <div class="general-header">
+              <span class="general-title">整体补充问题</span>
+              ${
+                state.mode === 'ask'
+                  ? `<button class="btn" onclick="openComposer('general')">+ 添加整体问题</button>`
+                  : ''
+              }
+            </div>
+            ${renderQaList('general', indexMap)}
+          </section>
+        `;
+      }
+
+      html += `</main>`;
+
+      document.getElementById('app').innerHTML = html;
+
+      if (activeComposerBlockId) {
+        const input = document.getElementById('composer-input');
+        if (input) input.focus();
+      } else if (editingQuestionId) {
+        const input = document.getElementById('edit-input-' + editingQuestionId);
+        if (input) input.focus();
+      }
+    }
+
+    window.setMode = function (mode) {
+      state.mode = mode;
+      activeComposerBlockId = null;
+      editingQuestionId = null;
+      saveState();
+      render();
+    };
+
+    window.openComposer = function (blockId) {
+      activeComposerBlockId = blockId;
+      editingQuestionId = null;
+      render();
+    };
+
+    window.closeComposer = function () {
+      activeComposerBlockId = null;
+      render();
+    };
+
+    window.submitQuestion = function (blockId) {
+      const input = document.getElementById('composer-input');
+      const val = (input ? input.value : '').trim();
+      if (!val) {
+        showToast('请先输入问题内容');
+        return;
+      }
+      state.questions.push({
+        id: uid(),
+        blockId,
+        question: val,
+        answer: ''
+      });
+      activeComposerBlockId = null;
+      saveState();
+      render();
+    };
+
+    window.startEdit = function (qid) {
+      editingQuestionId = qid;
+      activeComposerBlockId = null;
+      render();
+    };
+
+    window.cancelEdit = function () {
+      editingQuestionId = null;
+      render();
+    };
+
+    window.saveEdit = function (qid) {
+      const input = document.getElementById('edit-input-' + qid);
+      const val = (input ? input.value : '').trim();
+      if (!val) {
+        showToast('问题内容不能为空');
+        return;
+      }
+      const target = state.questions.find((q) => q.id === qid);
+      if (target) target.question = val;
+      editingQuestionId = null;
+      saveState();
+      render();
+    };
+
+    window.deleteQuestion = function (qid) {
+      state.questions = state.questions.filter((q) => q.id !== qid);
+      saveState();
+      render();
+    };
+
+    window.updateAnswer = function (qid, val) {
+      const target = state.questions.find((q) => q.id === qid);
+      if (!target) return;
+      target.answer = val;
+      saveState();
+
+      const item = document.querySelector(`.qa-item[data-qid="${qid}"] .qa-badge`);
+      if (item) {
+        const idx = getQuestionIndexMap()[qid] || '';
+        const done = Boolean(val && val.trim());
+        item.className = 'qa-badge ' + (done ? 'done' : 'pending');
+        item.textContent = `Q${idx} ${done ? '已答' : '待答'}`;
+      }
+      const statsEl = document.querySelector('.stats');
+      if (statsEl) {
+        const total = state.questions.length;
+        const answeredCount = state.questions.filter((q) => q.answer && q.answer.trim()).length;
+        statsEl.textContent = `共 ${total} 题 · 已答 ${answeredCount}/${total}`;
+      }
+    };
+
+    window.copyTextSummary = function () {
+      if (state.questions.length === 0) {
+        showToast('还没有添加任何问题');
+        return;
+      }
+      const indexMap = getQuestionIndexMap();
+      const order = [];
+      DOC_SECTIONS.forEach((s) => s.blocks.forEach((b) => order.push(b.id)));
+      order.push('general');
+
+      const lines = ['【需求文档问答】', ''];
+      order.forEach((bid) => {
+        const qs = state.questions.filter((q) => q.blockId === bid);
+        if (qs.length === 0) return;
+        lines.push(`## ${getBlockLabel(bid)}`);
+        qs.forEach((q) => {
+          lines.push(`Q${indexMap[q.id]}：${q.question}`);
+          lines.push(`A${indexMap[q.id]}：${q.answer && q.answer.trim() ? q.answer.trim() : '（待回答）'}`);
+          lines.push('');
+        });
+      });
+
+      copyText(lines.join('\n').trim(), '已复制全部问答文本');
+    };
+
+    window.copyShareLink = function () {
+      if (state.questions.length === 0) {
+        showToast('请先添加至少一个问题再分享');
+        return;
+      }
+      const payload = {
+        mode: state.mode === 'ask' ? 'answer' : 'ask',
+        exportedAt: Date.now(),
+        questions: state.questions
+      };
+      const url = window.location.origin + window.location.pathname + '#s=' + encodeStateToHash(payload);
+      copyText(
+        url,
+        state.mode === 'ask'
+          ? '已复制链接，发给对方打开即可直接回答'
+          : '已复制回传链接，发回给提问人即可查看回答'
+      );
+    };
+
+    window.exportHtml = function () {
+      const clone = document.documentElement.cloneNode(true);
+      const appEl = clone.querySelector('#app');
+      if (appEl) appEl.innerHTML = '';
+      const toastEl = clone.querySelector('#toast');
+      if (toastEl) {
+        toastEl.className = 'toast';
+        toastEl.textContent = '';
+      }
+
+      const exportedState = {
+        mode: state.mode === 'ask' ? 'answer' : 'ask',
+        exportedAt: Date.now(),
+        questions: state.questions
+      };
+      const stateScript = clone.querySelector('#embedded-state');
+      if (stateScript) {
+        stateScript.textContent = JSON.stringify(exportedState);
+      }
+
+      const htmlContent = '<!DOCTYPE html>\n' + clone.outerHTML;
+      const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = state.mode === 'ask' ? '需求文档-待回答.html' : '需求文档-已回答.html';
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast(state.mode === 'ask' ? '已导出，直接把文件发给对方即可' : '已导出，把文件发回给提问人即可');
+    };
+
+    window.addEventListener('hashchange', () => {
+      state = loadInitialState();
+      render();
+    });
+
+    state = loadInitialState();
+    render();
+  </script>
+</body>
+</html>
