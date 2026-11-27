@@ -68,27 +68,30 @@
       flex-wrap: wrap;
     }
 
-    .role-switch {
-      display: inline-flex;
-      background: #f2f3f5;
-      padding: 3px;
-      border-radius: 7px;
-      gap: 2px;
-    }
-
-    .role-btn {
-      border: none;
-      background: transparent;
-      color: var(--muted);
-      font-size: 13px;
-      font-weight: 500;
-      padding: 5px 12px;
-      border-radius: 5px;
-      cursor: pointer;
+    .name-box {
       display: inline-flex;
       align-items: center;
       gap: 6px;
-      transition: all 0.15s ease;
+      background: #f5f6f7;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 3px 8px;
+    }
+
+    .name-box:focus-within {
+      background: #ffffff;
+      border-color: var(--asker);
+    }
+
+    .name-input {
+      border: none;
+      background: transparent;
+      outline: none;
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text);
+      width: 96px;
     }
 
     .role-dot {
@@ -96,15 +99,7 @@
       height: 8px;
       border-radius: 50%;
       display: inline-block;
-    }
-
-    .role-dot.asker { background: var(--asker); }
-    .role-dot.answerer { background: var(--answerer); }
-
-    .role-btn.active {
-      background: #ffffff;
-      color: var(--text);
-      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+      flex-shrink: 0;
     }
 
     .hint {
@@ -446,7 +441,7 @@
       background: #fef2f2;
     }
 
-    /* 消息楼层：无头像，纯色条+色标区分发言人 */
+    /* 消息楼层：无头像，按发言人自动分配颜色 */
     .msg-list {
       display: flex;
       flex-direction: column;
@@ -456,18 +451,9 @@
     .msg-item {
       padding: 6px 10px;
       border-radius: 6px;
-      border-left: 3px solid transparent;
+      border-left: 3px solid var(--c-fg, #2563eb);
+      background: var(--c-bg, #eff6ff);
       position: relative;
-    }
-
-    .msg-item.asker {
-      background: var(--asker-bg);
-      border-left-color: var(--asker);
-    }
-
-    .msg-item.answerer {
-      background: var(--answerer-bg);
-      border-left-color: var(--answerer);
     }
 
     .msg-meta {
@@ -481,10 +467,8 @@
     .msg-role {
       font-size: 12px;
       font-weight: 600;
+      color: var(--c-fg, #2563eb);
     }
-
-    .msg-item.asker .msg-role { color: var(--asker); }
-    .msg-item.answerer .msg-role { color: var(--answerer); }
 
     .msg-right {
       display: flex;
@@ -719,14 +703,33 @@
       }
     ];
 
-    const ROLE_LABEL = {
-      asker: 'daf',
-      answerer: '对方'
-    };
+    const PALETTE = [
+      { fg: '#2563eb', bg: '#eff6ff' }, // 蓝
+      { fg: '#059669', bg: '#ecfdf5' }, // 绿
+      { fg: '#7c3aed', bg: '#f5f3ff' }, // 紫
+      { fg: '#d97706', bg: '#fffbeb' }, // 橙
+      { fg: '#db2777', bg: '#fdf2f8' }, // 粉
+      { fg: '#0891b2', bg: '#ecfeff' }  // 青
+    ];
+
+    function getAuthorName(msg) {
+      if (msg.author && msg.author.trim()) return msg.author.trim();
+      return msg.role === 'answerer' ? '对方' : 'daf';
+    }
+
+    function getAuthorColor(name) {
+      const n = (name || '').trim();
+      if (!n || n === 'daf') return PALETTE[0];
+      let hash = 0;
+      for (let i = 0; i < n.length; i++) {
+        hash = (hash * 31 + n.charCodeAt(i)) >>> 0;
+      }
+      return PALETTE[1 + (hash % (PALETTE.length - 1))];
+    }
 
     const SYNC_URL = 'https://textdb.dev/api/data/daf-juben-qa-20261127-8f4k9m2p';
     const STORAGE_KEY = 'script_doc_feishu_comments_v3';
-    let state = { role: 'asker', updatedAt: 0, threads: [] };
+    let state = { nickname: '', updatedAt: 0, threads: [] };
     let activeThreadId = null;
     let draft = null; // { blockId, start, end, quote }
     let showResolved = false;
@@ -748,15 +751,28 @@
       return `${mm}-${dd} ${hh}:${mi}`;
     }
 
-    function getInitialRole() {
+    function getInitialNickname() {
       const params = new URLSearchParams(window.location.search);
-      const r = params.get('role');
-      if (r === 'answerer' || r === 'asker') return r;
+      const u = (params.get('u') || params.get('name') || '').trim();
+      if (u) return u;
       try {
-        const saved = localStorage.getItem(STORAGE_KEY + '_role');
-        if (saved === 'answerer' || saved === 'asker') return saved;
+        const saved = localStorage.getItem(STORAGE_KEY + '_nickname');
+        if (saved && saved.trim()) return saved.trim();
       } catch (e) {}
-      return 'asker';
+      return '';
+    }
+
+    function ensureNickname() {
+      if (state.nickname && state.nickname.trim()) return state.nickname.trim();
+      const entered = window.prompt('请输入你的名字（用于区分评论，例如 daf 或你的昵称）：', '');
+      if (entered && entered.trim()) {
+        state.nickname = entered.trim();
+        saveNickname();
+        const input = document.getElementById('nickname-input');
+        if (input) input.value = state.nickname;
+        return state.nickname;
+      }
+      return null;
     }
 
     function parseRemoteText(raw) {
@@ -888,7 +904,7 @@
     }
 
     function loadLocalCache() {
-      state.role = getInitialRole();
+      state.nickname = getInitialNickname();
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
@@ -901,9 +917,9 @@
       } catch (e) {}
     }
 
-    function saveRole() {
+    function saveNickname() {
       try {
-        localStorage.setItem(STORAGE_KEY + '_role', state.role);
+        localStorage.setItem(STORAGE_KEY + '_nickname', state.nickname);
       } catch (e) {}
     }
 
@@ -1024,7 +1040,8 @@
       if (!draft) return '';
       const meta = getBlockMeta(draft.blockId);
       const quoteText = draft.quote || `${meta.sectionTitle} · 整段评论`;
-      const isAns = state.role === 'answerer';
+      const myName = state.nickname || '未填名字';
+      const myColor = getAuthorColor(state.nickname);
       return `
         <div class="comment-card active" id="draft-card" onclick="event.stopPropagation()">
           <div class="card-top">
@@ -1032,15 +1049,15 @@
           </div>
           <textarea
             id="draft-input"
-            class="reply-input ${isAns ? 'role-answerer' : ''}"
+            class="reply-input"
             placeholder="输入评论或问题… (Enter 发送，Shift+Enter 换行)"
             onkeydown="handleDraftKey(event)"
           ></textarea>
           <div class="reply-actions">
-            <span class="reply-who"><span class="role-dot ${state.role}"></span>以 ${ROLE_LABEL[state.role]} 发言</span>
+            <span class="reply-who"><span class="role-dot" style="background:${myColor.fg}"></span>${escapeHtml(myName)}</span>
             <div class="reply-btns">
               <button class="btn btn-sm" onclick="cancelDraft()">取消</button>
-              <button class="btn btn-sm btn-primary ${isAns ? 'role-answerer' : ''}" onclick="submitDraft()">发送</button>
+              <button class="btn btn-sm btn-primary" onclick="submitDraft()">发送</button>
             </div>
           </div>
         </div>
@@ -1049,16 +1066,19 @@
 
     function renderThreadCard(t) {
       const isActive = activeThreadId === t.id;
-      const isAns = state.role === 'answerer';
       const meta = getBlockMeta(t.blockId);
       const quoteText = t.quote || `${meta.sectionTitle} · 整段评论`;
+      const myName = state.nickname || '未填名字';
+      const myColor = getAuthorColor(state.nickname);
 
       const msgsHtml = t.messages
-        .map(
-          (m) => `
-          <div class="msg-item ${m.role}">
+        .map((m) => {
+          const author = getAuthorName(m);
+          const col = getAuthorColor(author);
+          return `
+          <div class="msg-item" style="--c-fg:${col.fg};--c-bg:${col.bg}">
             <div class="msg-meta">
-              <span class="msg-role">${ROLE_LABEL[m.role] || m.role}</span>
+              <span class="msg-role">${escapeHtml(author)}</span>
               <div class="msg-right">
                 <span class="msg-time">${escapeHtml(m.time || '')}</span>
                 <button class="msg-del" title="删除这条发言" onclick="deleteMessage('${t.id}', '${m.id}', event)">删除</button>
@@ -1066,8 +1086,8 @@
             </div>
             <div class="msg-body">${escapeHtml(m.text)}</div>
           </div>
-        `
-        )
+        `;
+        })
         .join('');
 
       const replyHtml = isActive
@@ -1075,14 +1095,14 @@
           <div class="reply-box" onclick="event.stopPropagation()">
             <textarea
               id="reply-input-${t.id}"
-              class="reply-input ${isAns ? 'role-answerer' : ''}"
+              class="reply-input"
               placeholder="回复… (Enter 发送，Shift+Enter 换行)"
               onkeydown="handleReplyKey(event, '${t.id}')"
             ></textarea>
             <div class="reply-actions">
-              <span class="reply-who"><span class="role-dot ${state.role}"></span>以 ${ROLE_LABEL[state.role]} 回复</span>
+              <span class="reply-who"><span class="role-dot" style="background:${myColor.fg}"></span>${escapeHtml(myName)}</span>
               <div class="reply-btns">
-                <button class="btn btn-sm btn-primary ${isAns ? 'role-answerer' : ''}" onclick="submitReply('${t.id}')">回复</button>
+                <button class="btn btn-sm btn-primary" onclick="submitReply('${t.id}')">回复</button>
               </div>
             </div>
           </div>
@@ -1109,9 +1129,7 @@
       const resolvedCount = state.threads.length - openCount;
       const visibleThreads = getSortedVisibleThreads();
       const isHttp = window.location.protocol === 'http:' || window.location.protocol === 'https:';
-      const isAns = state.role === 'answerer';
-
-      const shareBtnLabel = state.role === 'asker' ? '复制短链接发给对方' : '复制短链接发给 daf';
+      const myColor = getAuthorColor(state.nickname);
 
       const docHtml = DOC_SECTIONS.map((sec) => {
         const blocksHtml = sec.blocks
@@ -1140,21 +1158,25 @@
         (visibleThreads.length > 0
           ? visibleThreads.map(renderThreadCard).join('')
           : !draft
-          ? `<div class="rail-empty">划选左侧任意文字，或点段落右侧 💬 即可添加评论。<br/>蓝色为 daf，绿色为对方。</div>`
+          ? `<div class="rail-empty">划选左侧任意文字，或点段落右侧 💬 即可添加评论。<br/>不同发言人会自动用颜色区分。</div>`
           : '');
 
       document.getElementById('app').innerHTML = `
         <header class="topbar">
           <div class="topbar-inner">
             <div class="topbar-left">
-              <div class="role-switch" title="切换当前发言人颜色">
-                <button class="role-btn ${state.role === 'asker' ? 'active' : ''}" onclick="setRole('asker')">
-                  <span class="role-dot asker"></span>daf
-                </button>
-                <button class="role-btn ${state.role === 'answerer' ? 'active' : ''}" onclick="setRole('answerer')">
-                  <span class="role-dot answerer"></span>对方
-                </button>
-              </div>
+              <label class="name-box" title="输入你的名字，不同名字自动分配不同颜色">
+                <span class="role-dot" id="my-dot" style="background:${myColor.fg}"></span>
+                <input
+                  id="nickname-input"
+                  class="name-input"
+                  type="text"
+                  maxlength="16"
+                  placeholder="输入你的名字"
+                  value="${escapeHtml(state.nickname)}"
+                  oninput="updateNickname(this.value)"
+                />
+              </label>
               <span class="sync-badge">
                 <span id="sync-dot" class="sync-dot ${syncStatus === 'syncing' ? 'syncing' : syncStatus === 'error' ? 'error' : ''}"></span>
                 <span id="sync-text">${syncStatus === 'syncing' ? '同步中…' : syncStatus === 'error' ? '离线（稍后重试）' : '实时同步已连接'}</span>
@@ -1165,8 +1187,8 @@
               <button class="btn" onclick="copyTextSummary()">复制评论文本</button>
               ${
                 isHttp
-                  ? `<button class="btn btn-primary ${isAns ? 'role-answerer' : ''}" onclick="copyShareLink()">${shareBtnLabel}</button>`
-                  : `<button class="btn btn-primary ${isAns ? 'role-answerer' : ''}" onclick="exportHtml()">导出分享文件 (.html)</button>`
+                  ? `<button class="btn btn-primary" onclick="copyShareLink()">复制分享链接</button>`
+                  : `<button class="btn btn-primary" onclick="exportHtml()">导出分享文件 (.html)</button>`
               }
             </div>
           </div>
@@ -1286,10 +1308,11 @@
       render('draft');
     });
 
-    window.setRole = function (role) {
-      state.role = role;
-      saveRole();
-      render();
+    window.updateNickname = function (val) {
+      state.nickname = val.trim();
+      saveNickname();
+      const dot = document.getElementById('my-dot');
+      if (dot) dot.style.background = getAuthorColor(state.nickname).fg;
     };
 
     window.clearActive = function () {
@@ -1335,6 +1358,8 @@
         showToast('请先输入评论内容');
         return;
       }
+      const author = ensureNickname();
+      if (!author) return;
       const tid = uid('t');
       const newThread = {
         id: tid,
@@ -1346,7 +1371,7 @@
         messages: [
           {
             id: uid('m'),
-            role: state.role,
+            author,
             text,
             time: nowTime()
           }
@@ -1384,9 +1409,11 @@
       const input = document.getElementById('reply-input-' + tid);
       const text = (input ? input.value : '').trim();
       if (!text) return;
+      const author = ensureNickname();
+      if (!author) return;
       const newMsg = {
         id: uid('m'),
-        role: state.role,
+        author,
         text,
         time: nowTime()
       };
@@ -1458,7 +1485,7 @@
         const status = t.resolved ? ' [已解决]' : '';
         lines.push(`${idx + 1}. ${meta.sectionTitle}｜“${t.quote}”${status}`);
         t.messages.forEach((m) => {
-          lines.push(`   - ${ROLE_LABEL[m.role] || m.role}：${m.text}`);
+          lines.push(`   - ${getAuthorName(m)}：${m.text}`);
         });
         lines.push('');
       });
@@ -1466,15 +1493,8 @@
     };
 
     window.copyShareLink = function () {
-      const targetRole = state.role === 'asker' ? 'answerer' : 'asker';
-      const base = window.location.origin + window.location.pathname;
-      const url = targetRole === 'answerer' ? base + '?role=answerer' : base;
-      copyText(
-        url,
-        targetRole === 'answerer'
-          ? '已复制短链接，对方打开即可实时同步查看与回复'
-          : '已复制短链接发给 daf'
-      );
+      const url = window.location.origin + window.location.pathname;
+      copyText(url, '已复制链接，所有人打开同一个网址即可实时同步评论');
     };
 
     window.exportHtml = function () {
